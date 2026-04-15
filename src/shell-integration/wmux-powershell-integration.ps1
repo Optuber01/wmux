@@ -15,13 +15,59 @@ try {
 # wmux CLI shortcut — Claude Code and users can just type: wmux browser open <url>
 function wmux { node "$env:WMUX_CLI" @args }
 
-$_wmux_resume_blocking_flags = @('-c', '-r', '--resume', '--session', '--fork', '--no-session')
+$_wmux_resume_blocking_flags = @('-c', '-r', '--resume', '--session', '--session-dir', '--fork', '--no-session')
 
-function Get-WmuxPiSessionFile {
+function Get-WmuxPiSessionRoot {
     $base = if ($env:APPDATA) { $env:APPDATA } else { Join-Path $HOME 'AppData\Roaming' }
-    $dir = Join-Path $base 'wmux\tool-sessions\pi'
+    Join-Path $base 'wmux\tool-sessions\pi'
+}
+
+function Get-WmuxPiSessionDir {
+    $root = Get-WmuxPiSessionRoot
+    $dir = Join-Path $root $env:WMUX_SURFACE_ID
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
-    Join-Path $dir ($env:WMUX_SURFACE_ID + '.jsonl')
+    $dir
+}
+
+function Convert-WmuxLegacyPiSessionPath {
+    param([string]$SessionPath)
+    if ([string]::IsNullOrWhiteSpace($SessionPath)) { return $null }
+
+    $normalizedRoot = [IO.Path]::GetFullPath((Get-WmuxPiSessionRoot))
+    $normalizedPath = [IO.Path]::GetFullPath($SessionPath)
+    if (-not $normalizedPath.StartsWith($normalizedRoot, [System.StringComparison]::OrdinalIgnoreCase)) { return $null }
+
+    $fileName = [IO.Path]::GetFileName($normalizedPath)
+    if ($fileName -notmatch '^surf-[^.]+\.jsonl$') { return $null }
+
+    $surfaceName = [IO.Path]::GetFileNameWithoutExtension($normalizedPath)
+    $targetDir = Join-Path $normalizedRoot $surfaceName
+    New-Item -ItemType Directory -Force -Path $targetDir | Out-Null
+    $targetFile = Join-Path $targetDir $fileName
+    if ((Test-Path $normalizedPath) -and -not (Test-Path $targetFile)) {
+        Copy-Item $normalizedPath $targetFile -Force
+    }
+    return $targetDir
+}
+
+function Normalize-WmuxPiArgumentList {
+    param([string[]]$Arguments)
+    $normalized = New-Object System.Collections.Generic.List[string]
+    for ($i = 0; $i -lt $Arguments.Count; $i++) {
+        $arg = $Arguments[$i]
+        if ($arg -eq '--session' -and $i + 1 -lt $Arguments.Count) {
+            $legacyDir = Convert-WmuxLegacyPiSessionPath $Arguments[$i + 1]
+            if ($legacyDir) {
+                $normalized.Add('-c')
+                $normalized.Add('--session-dir')
+                $normalized.Add($legacyDir)
+                $i++
+                continue
+            }
+        }
+        $normalized.Add($arg)
+    }
+    return $normalized.ToArray()
 }
 
 function Test-WmuxPiExplicitSessionArgs {
@@ -44,8 +90,16 @@ function Get-WmuxRestorableCommandLine {
     $rest = $Matches['rest']
     $exeName = [System.IO.Path]::GetFileName($exe.Trim('"')).ToLowerInvariant()
     if ($exeName -notin @('pi', 'pi.cmd', 'pi.exe')) { return $CommandLine }
-    if ($rest -match '(^|\s)(-c|-r|--resume|--session|--fork|--no-session)(\s|$)') { return $CommandLine }
-    return ($exe + ' --session ' + '"' + (Get-WmuxPiSessionFile) + '"' + $rest)
+
+    if ($trimmed -match '^(?<prefix>.*?)(--session)\s+(?<path>"[^"]+"|\S+)(?<suffix>.*)$') {
+        $legacyDir = Convert-WmuxLegacyPiSessionPath ($Matches['path'].Trim('"'))
+        if ($legacyDir) {
+            return ($exe + ' -c --session-dir ' + '"' + $legacyDir + '"' + $Matches['suffix'])
+        }
+    }
+
+    if ($rest -match '(^|\s)(-c|-r|--resume|--session|--session-dir|--fork|--no-session)(\s|$)') { return $CommandLine }
+    return ($exe + ' -c --session-dir ' + '"' + (Get-WmuxPiSessionDir) + '"' + $rest)
 }
 
 function pi {
@@ -57,9 +111,9 @@ function pi {
     $resolved = $command.Source
     if (-not $resolved) { $resolved = $command.Path }
     if (-not $resolved) { $resolved = $command.Definition }
-    $argumentList = @($args)
+    $argumentList = Normalize-WmuxPiArgumentList @($args)
     if (-not (Test-WmuxPiExplicitSessionArgs $argumentList)) {
-        $argumentList = @('--session', (Get-WmuxPiSessionFile)) + $argumentList
+        $argumentList = @('-c', '--session-dir', (Get-WmuxPiSessionDir)) + $argumentList
     }
     & $resolved @argumentList
 }

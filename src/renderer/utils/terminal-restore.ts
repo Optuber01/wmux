@@ -61,11 +61,11 @@ function isUnixShell(shell?: string): boolean {
     || lower === 'sh';
 }
 
-function getPiSurfaceSessionPath(surfaceId?: string, shell?: string): string | undefined {
+function getPiSurfaceSessionDir(surfaceId?: string, shell?: string): string | undefined {
   if (!surfaceId) return undefined;
-  if (isUnixShell(shell)) return `~/.wmux/tool-sessions/pi/${surfaceId}.jsonl`;
+  if (isUnixShell(shell)) return `~/.wmux/tool-sessions/pi/${surfaceId}`;
   const appData = process.env.APPDATA || 'C:\\Users\\%USERNAME%\\AppData\\Roaming';
-  return `${appData}\\wmux\\tool-sessions\\pi\\${surfaceId}.jsonl`;
+  return `${appData}\\wmux\\tool-sessions\\pi\\${surfaceId}`;
 }
 
 export function getRestorableCommand(command?: string, options: RestoreCommandOptions = {}): string | undefined {
@@ -80,9 +80,9 @@ export function getRestorableCommand(command?: string, options: RestoreCommandOp
   // Resume-aware adapters can opt commands back into their persisted sessions
   // while the default behavior remains generic: rerun the same typed command.
   if ((executable === 'pi' || executable === 'pi.cmd' || executable === 'pi.exe') && !hasAnyFlag(trimmed, PI_RESUME_BLOCKING_FLAGS)) {
-    const sessionPath = getPiSurfaceSessionPath(options.surfaceId, options.shell);
-    if (sessionPath) {
-      return `${parsed.executable} --session "${sessionPath}"${parsed.remainder}`.trim();
+    const sessionDir = getPiSurfaceSessionDir(options.surfaceId, options.shell);
+    if (sessionDir) {
+      return `${parsed.executable} -c --session-dir "${sessionDir}"${parsed.remainder}`.trim();
     }
     return `${parsed.executable} -c${parsed.remainder}`.trim();
   }

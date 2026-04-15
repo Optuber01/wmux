@@ -8,16 +8,16 @@ describe('terminal restore command normalization', () => {
     expect(getRestorableCommand('ping -t 127.0.0.1')).toBe('ping -t 127.0.0.1');
   });
 
-  it('turns plain pi launches into exact per-surface session restores when a surface is known', () => {
+  it('turns plain pi launches into exact per-surface session-dir restores when a surface is known', () => {
     expect(getRestorableCommand('pi', { surfaceId: 'surf-123', shell: 'pwsh.exe' }))
-      .toBe(`pi --session "${WINDOWS_APPDATA}\\wmux\\tool-sessions\\pi\\surf-123.jsonl"`);
+      .toBe(`pi -c --session-dir "${WINDOWS_APPDATA}\\wmux\\tool-sessions\\pi\\surf-123"`);
     expect(getRestorableCommand('pi --model gpt-5', { surfaceId: 'surf-123', shell: 'pwsh.exe' }))
-      .toBe(`pi --session "${WINDOWS_APPDATA}\\wmux\\tool-sessions\\pi\\surf-123.jsonl" --model gpt-5`);
+      .toBe(`pi -c --session-dir "${WINDOWS_APPDATA}\\wmux\\tool-sessions\\pi\\surf-123" --model gpt-5`);
   });
 
-  it('uses unix-style per-surface session paths for unix shells', () => {
+  it('uses unix-style per-surface session dirs for unix shells', () => {
     expect(getRestorableCommand('pi', { surfaceId: 'surf-abc', shell: '/bin/bash' }))
-      .toBe('pi --session "~/.wmux/tool-sessions/pi/surf-abc.jsonl"');
+      .toBe('pi -c --session-dir "~/.wmux/tool-sessions/pi/surf-abc"');
   });
 
   it('falls back to pi continue mode when no surface is known', () => {
@@ -32,6 +32,6 @@ describe('terminal restore command normalization', () => {
 
   it('supports quoted executable paths', () => {
     expect(getRestorableCommand('"C:/Tools/pi.cmd" --provider codex', { surfaceId: 'surf-xyz', shell: 'pwsh.exe' }))
-      .toBe(`"C:/Tools/pi.cmd" --session "${WINDOWS_APPDATA}\\wmux\\tool-sessions\\pi\\surf-xyz.jsonl" --provider codex`);
+      .toBe(`"C:/Tools/pi.cmd" -c --session-dir "${WINDOWS_APPDATA}\\wmux\\tool-sessions\\pi\\surf-xyz" --provider codex`);
   });
 });

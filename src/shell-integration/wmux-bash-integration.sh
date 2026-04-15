@@ -12,16 +12,16 @@ _wmux_pi_has_explicit_session_arg() {
     local arg
     for arg in "$@"; do
         case "$arg" in
-            -c|-r|--resume|--session|--fork|--no-session) return 0 ;;
+            -c|-r|--resume|--session|--session-dir|--fork|--no-session) return 0 ;;
         esac
     done
     return 1
 }
 
-_wmux_pi_session_file() {
-    local dir="$HOME/.wmux/tool-sessions/pi"
+_wmux_pi_session_dir() {
+    local dir="$HOME/.wmux/tool-sessions/pi/$WMUX_SURFACE_ID"
     mkdir -p "$dir" 2>/dev/null
-    printf '%s/%s.jsonl' "$dir" "$WMUX_SURFACE_ID"
+    printf '%s' "$dir"
 }
 
 _wmux_get_restorable_command() {
@@ -40,13 +40,13 @@ _wmux_get_restorable_command() {
         *) printf '%s' "$command_line"; return ;;
     esac
 
-    if printf ' %s ' "$trimmed" | grep -Eq '(^|[[:space:]])(-c|-r|--resume|--session|--fork|--no-session)([[:space:]]|$)'; then
+    if printf ' %s ' "$trimmed" | grep -Eq '(^|[[:space:]])(-c|-r|--resume|--session|--session-dir|--fork|--no-session)([[:space:]]|$)'; then
         printf '%s' "$command_line"
         return
     fi
 
     local remainder="${trimmed#"$first_word"}"
-    printf '%s --session "%s"%s' "$first_word" "$(_wmux_pi_session_file)" "$remainder"
+    printf '%s -c --session-dir "%s"%s' "$first_word" "$(_wmux_pi_session_dir)" "$remainder"
 }
 
 pi() {
@@ -54,7 +54,7 @@ pi() {
         command pi "$@"
         return
     fi
-    command pi --session "$(_wmux_pi_session_file)" "$@"
+    command pi -c --session-dir "$(_wmux_pi_session_dir)" "$@"
 }
 export -f pi
 
