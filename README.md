@@ -20,7 +20,7 @@
 <p align="center">
   <a href="https://github.com/Optuber01/wmux"><img src="https://img.shields.io/badge/platform-Windows-0078D4?logo=windows" alt="Windows" /></a>
   <a href="https://github.com/Optuber01/wmux/releases"><img src="https://img.shields.io/github/v/release/Optuber01/wmux?label=release&color=555" alt="Release" /></a>
-  <a href="https://github.com/Optuber01/wmux/blob/master/LICENSE"><img src="https://img.shields.io/badge/license-MIT-555" alt="License" /></a>
+  <a href="https://github.com/Optuber01/wmux/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-555" alt="License" /></a>
 </p>
 
 <p align="center">
