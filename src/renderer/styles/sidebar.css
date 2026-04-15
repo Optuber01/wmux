@@ -1109,16 +1109,28 @@
 }
 
 .sidebar-folder {
-  margin: 6px 8px 4px;
+  margin: 4px 8px 2px;
 }
 
 .sidebar-folder__row {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 8px;
+  gap: 5px;
+  min-height: 30px;
+  padding: 2px 8px;
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.03);
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid transparent;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.sidebar-folder__row:hover {
+  background: rgba(255, 255, 255, 0.045);
+}
+
+.sidebar-folder--drag-over .sidebar-folder__row {
+  background: rgba(0, 145, 255, 0.12);
+  border-color: rgba(0, 145, 255, 0.35);
 }
 
 .sidebar-folder__toggle,
@@ -1130,61 +1142,95 @@
 .sidebar-folder__toggle,
 .sidebar-folder__action {
   cursor: pointer;
-  color: rgba(255, 255, 255, 0.65);
+  color: rgba(255, 255, 255, 0.55);
 }
 
 .sidebar-folder__toggle {
-  width: 16px;
+  width: 14px;
   text-align: center;
+  font-size: 11px;
 }
 
 .sidebar-folder__title {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   flex: 1;
   min-width: 0;
   cursor: pointer;
-  color: rgba(255, 255, 255, 0.9);
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 12px;
   font-weight: 600;
 }
 
+.sidebar-folder__title-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .sidebar-folder__icon {
-  opacity: 0.8;
+  display: inline-flex;
+  align-items: center;
+  color: rgba(234, 179, 8, 0.85);
 }
 
 .sidebar-folder__count {
   margin-left: auto;
-  color: rgba(255, 255, 255, 0.45);
-  font-size: 11px;
+  min-width: 18px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.52);
+  font-size: 10px;
+  text-align: center;
 }
 
 .sidebar-folder__actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   opacity: 0;
-  transition: opacity 0.15s ease;
+  transition: opacity 0.12s ease;
 }
 
-.sidebar-folder__row:hover .sidebar-folder__actions {
+.sidebar-folder__row:hover .sidebar-folder__actions,
+.sidebar-folder--drag-over .sidebar-folder__actions {
   opacity: 1;
+}
+
+.sidebar-folder__action {
+  width: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  font-size: 10px;
+}
+
+.sidebar-folder__action:hover {
+  color: rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.08);
 }
 
 .sidebar-folder__rename-input {
   flex: 1;
   min-width: 0;
+  height: 24px;
   background: #181818;
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 6px;
   color: #fff;
-  padding: 5px 8px;
+  padding: 0 8px;
+  font-size: 12px;
 }
 
 .sidebar-folder__children {
-  margin-top: 4px;
-  padding-left: 10px;
-  border-left: 1px solid rgba(255, 255, 255, 0.08);
+  margin-top: 2px;
+  margin-left: 10px;
+  padding-left: 8px;
+  border-left: 1px solid rgba(255, 255, 255, 0.06);
 }
 
 .archive-manager__backdrop {

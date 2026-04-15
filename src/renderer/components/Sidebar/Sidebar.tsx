@@ -54,6 +54,8 @@ export default function Sidebar({
 }: SidebarProps) {
   const [draggedId, setDraggedId] = useState<WorkspaceId | null>(null);
   const [dragOverId, setDragOverId] = useState<WorkspaceId | null>(null);
+  const [draggedFolderId, setDraggedFolderId] = useState<string | null>(null);
+  const [dragOverFolderId, setDragOverFolderId] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [agentCounts, setAgentCounts] = useState<Record<string, number>>({});
   const [sessionMenuOpen, setSessionMenuOpen] = useState(false);
@@ -75,6 +77,7 @@ export default function Sidebar({
     archivedFolders,
     createFolder,
     renameFolder,
+    reorderFolders,
     toggleFolderExpanded,
     moveWorkspaceToFolder,
     archiveFolder,
@@ -156,6 +159,13 @@ export default function Sidebar({
   const handleDragStart = useCallback((e: React.DragEvent, id: WorkspaceId) => {
     setDraggedId(id);
     e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('application/wmux-workspace', id);
+  }, []);
+
+  const handleFolderDragStart = useCallback((e: React.DragEvent, id: string) => {
+    setDraggedFolderId(id);
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('application/wmux-folder', id);
   }, []);
 
   const handleDragOver = useCallback((e: React.DragEvent, id: WorkspaceId) => {
@@ -169,28 +179,57 @@ export default function Sidebar({
   const handleDrop = useCallback(
     (e: React.DragEvent, targetId: WorkspaceId) => {
       e.preventDefault();
-      if (!draggedId || draggedId === targetId) return;
+      const droppedWorkspaceId = (e.dataTransfer.getData('application/wmux-workspace') || draggedId) as WorkspaceId | null;
+      if (!droppedWorkspaceId || droppedWorkspaceId === targetId) return;
+
+      if (workspaceFolderMap.has(droppedWorkspaceId)) {
+        moveWorkspaceToFolder(droppedWorkspaceId, null);
+      }
 
       const ids = rootWorkspaces.map((workspace) => workspace.id);
-      const fromIdx = ids.indexOf(draggedId);
+      const fromIdx = ids.indexOf(droppedWorkspaceId);
       const toIdx = ids.indexOf(targetId);
       if (fromIdx === -1 || toIdx === -1) return;
 
       const reorderedRoot = [...ids];
       reorderedRoot.splice(fromIdx, 1);
-      reorderedRoot.splice(toIdx, 0, draggedId);
+      reorderedRoot.splice(toIdx, 0, droppedWorkspaceId);
       const nestedIds = workspaces.filter((workspace) => workspaceFolderMap.has(workspace.id)).map((workspace) => workspace.id);
       onReorder([...reorderedRoot, ...nestedIds]);
 
       setDraggedId(null);
       setDragOverId(null);
     },
-    [draggedId, rootWorkspaces, workspaces, workspaceFolderMap, onReorder],
+    [draggedId, rootWorkspaces, workspaces, workspaceFolderMap, moveWorkspaceToFolder, onReorder],
   );
+
+  const handleFolderDrop = useCallback((e: React.DragEvent, targetId: string) => {
+    e.preventDefault();
+    const sourceId = e.dataTransfer.getData('application/wmux-folder') || draggedFolderId;
+    if (!sourceId || sourceId === targetId) return;
+    const ids = folders.map((folder) => folder.id);
+    const fromIdx = ids.indexOf(sourceId);
+    const toIdx = ids.indexOf(targetId);
+    if (fromIdx === -1 || toIdx === -1) return;
+    const reordered = [...ids];
+    reordered.splice(fromIdx, 1);
+    reordered.splice(toIdx, 0, sourceId);
+    reorderFolders(reordered as any);
+    setDraggedFolderId(null);
+    setDragOverFolderId(null);
+  }, [draggedFolderId, folders, reorderFolders]);
+
+  const handleDropWorkspaceToFolder = useCallback((workspaceId: WorkspaceId, folderId: string) => {
+    moveWorkspaceToFolder(workspaceId, folderId as any);
+    setDraggedId(null);
+    setDragOverId(null);
+  }, [moveWorkspaceToFolder]);
 
   const handleDragEnd = useCallback(() => {
     setDraggedId(null);
     setDragOverId(null);
+    setDraggedFolderId(null);
+    setDragOverFolderId(null);
   }, []);
 
   const handleContextMenu = useCallback((e: React.MouseEvent, id: WorkspaceId) => {
@@ -254,6 +293,30 @@ export default function Sidebar({
     },
     [rootWorkspaces, workspaces, workspaceFolderMap, onReorder],
   );
+
+  const handleFolderDragOver = useCallback((e: React.DragEvent, folderId: string) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    setDragOverFolderId(folderId);
+  }, []);
+
+  const handleFolderMoveUp = useCallback((folderId: string) => {
+    const ids = folders.map((folder) => folder.id);
+    const index = ids.indexOf(folderId);
+    if (index <= 0) return;
+    const reordered = [...ids];
+    [reordered[index - 1], reordered[index]] = [reordered[index], reordered[index - 1]];
+    reorderFolders(reordered as any);
+  }, [folders, reorderFolders]);
+
+  const handleFolderMoveDown = useCallback((folderId: string) => {
+    const ids = folders.map((folder) => folder.id);
+    const index = ids.indexOf(folderId);
+    if (index === -1 || index >= ids.length - 1) return;
+    const reordered = [...ids];
+    [reordered[index], reordered[index + 1]] = [reordered[index + 1], reordered[index]];
+    reorderFolders(reordered as any);
+  }, [folders, reorderFolders]);
 
   const handleMarkRead = useCallback(
     (id: WorkspaceId) => {
@@ -384,8 +447,17 @@ export default function Sidebar({
               onToggle={() => toggleFolderExpanded(folder.id)}
               onRename={(title) => renameFolder(folder.id, title)}
               onArchive={() => handleArchiveFolder(folder.id)}
+              onMoveUp={() => handleFolderMoveUp(folder.id)}
+              onMoveDown={() => handleFolderMoveDown(folder.id)}
+              onDropWorkspace={(workspaceId) => handleDropWorkspaceToFolder(workspaceId, folder.id)}
+              draggable
+              isDragOver={dragOverFolderId === folder.id}
+              onDragStart={handleFolderDragStart}
+              onDragOver={handleFolderDragOver}
+              onDrop={handleFolderDrop}
+              onDragEnd={handleDragEnd}
             >
-              {folderWorkspaces.map((workspace) => renderWorkspace(workspace, false))}
+              {folderWorkspaces.map((workspace) => renderWorkspace(workspace, true))}
             </FolderRow>
           );
         })}
