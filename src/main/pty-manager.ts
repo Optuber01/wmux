@@ -94,7 +94,7 @@ function encodePiSessionBucket(cwd: string): string {
   return `--${cwd.replace(/^[/\\]/, '').replace(/[/\\:]/g, '-')}--`;
 }
 
-function syncProjectPiSessions(workspaceId?: string, cwd?: string): void {
+function syncProjectPiSessions(workspaceId?: string, cwd?: string, extraCwds: string[] = []): void {
   if (!workspaceId || !cwd) return;
   const sessionsRoot = getPiSessionsRoot();
   if (!fs.existsSync(sessionsRoot)) return;
@@ -102,15 +102,21 @@ function syncProjectPiSessions(workspaceId?: string, cwd?: string): void {
   const workspaceDir = path.join(sessionsRoot, `--wmux-workspace-${workspaceId}--`);
   fs.mkdirSync(workspaceDir, { recursive: true });
 
-  const sourceBucket = encodePiSessionBucket(cwd);
-  const sourcePrefix = sourceBucket.slice(0, -2).toLowerCase();
+  const targets = Array.from(new Set([cwd, ...extraCwds].filter(Boolean)));
+  const matchers = targets.map((target) => {
+    const bucket = encodePiSessionBucket(target);
+    return {
+      bucket: bucket.toLowerCase(),
+      prefix: bucket.slice(0, -2).toLowerCase(),
+    };
+  });
 
   for (const entry of fs.readdirSync(sessionsRoot, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue;
     const name = entry.name;
     const lowerName = name.toLowerCase();
     if (lowerName.startsWith('--wmux-workspace-')) continue;
-    const matchesProject = lowerName === sourceBucket.toLowerCase() || lowerName.startsWith(`${sourcePrefix}-`);
+    const matchesProject = matchers.some(({ bucket, prefix }) => lowerName === bucket || lowerName.startsWith(`${prefix}-`));
     if (!matchesProject) continue;
 
     const sourceDir = path.join(sessionsRoot, name);
@@ -146,6 +152,8 @@ export interface CreateOptions {
   surfaceId?: SurfaceId;
   /** Optional stable workspace identifier for tool/session isolation. */
   workspaceId?: string;
+  /** Additional project cwd aliases whose Pi buckets should sync into this workspace bucket. */
+  sessionSyncCwds?: string[];
   /** Optional command to relaunch automatically when restoring a dead PTY after app restart. */
   restoreCommand?: string;
 }
@@ -156,7 +164,7 @@ export class PtyManager {
   create(options: CreateOptions): { id: SurfaceId; shell: string } {
     const id: SurfaceId = options.surfaceId ?? `surf-${uuidv4()}` as SurfaceId;
 
-    syncProjectPiSessions(options.workspaceId, options.cwd);
+    syncProjectPiSessions(options.workspaceId, options.cwd, options.sessionSyncCwds || []);
 
     const shell = resolveShell(options.shell);
     const shellType = getShellType(shell);
@@ -172,6 +180,7 @@ export class PtyManager {
       WMUX: '1',
       WMUX_SURFACE_ID: id,
       WMUX_WORKSPACE_ID: options.workspaceId || '',
+      WMUX_SESSION_SYNC_CWDS: (options.sessionSyncCwds || []).join('||'),
       WMUX_PIPE: '\\\\.\\pipe\\wmux',
       WMUX_CLI: cliPath,
     };

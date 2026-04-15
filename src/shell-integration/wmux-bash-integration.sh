@@ -72,30 +72,43 @@ _wmux_sync_project_pi_sessions() {
     [ -z "$target_dir" ] && return
     [ -z "$project_path" ] && return
 
-    local root bucket prefix dir target_file source_file
+    local root dir target_file source_file name bucket prefix sync_path
     root="$(_wmux_pi_root)"
     [ -d "$root" ] || return
 
-    bucket="$(_wmux_pi_bucket_for_cwd "$project_path")"
-    [ -z "$bucket" ] && return
-    prefix="${bucket%--}"
+    local sync_targets=("$project_path")
+    if [ -n "$WMUX_SESSION_SYNC_CWDS" ]; then
+        local old_ifs="$IFS"
+        IFS='|'
+        read -r -a __wmux_parts <<< "${WMUX_SESSION_SYNC_CWDS//||/| }"
+        IFS="$old_ifs"
+        for sync_path in "${__wmux_parts[@]}"; do
+            sync_path="${sync_path# }"
+            [ -n "$sync_path" ] && sync_targets+=("$sync_path")
+        done
+    fi
 
-    for dir in "$root"/*; do
-        [ -d "$dir" ] || continue
-        local name
-        name="$(basename "$dir")"
-        case "$name" in
-            --wmux-workspace-*) continue ;;
-        esac
-        case "$name" in
-            "$bucket"|"$prefix"-*)
-                for source_file in "$dir"/*.jsonl; do
-                    [ -f "$source_file" ] || continue
-                    target_file="$target_dir/$(basename "$source_file")"
-                    [ -f "$target_file" ] || cp -f "$source_file" "$target_file" 2>/dev/null
-                done
-                ;;
-        esac
+    for sync_path in "${sync_targets[@]}"; do
+        bucket="$(_wmux_pi_bucket_for_cwd "$sync_path")"
+        [ -z "$bucket" ] && continue
+        prefix="${bucket%--}"
+
+        for dir in "$root"/*; do
+            [ -d "$dir" ] || continue
+            name="$(basename "$dir")"
+            case "$name" in
+                --wmux-workspace-*) continue ;;
+            esac
+            case "$name" in
+                "$bucket"|"$prefix"-*)
+                    for source_file in "$dir"/*.jsonl; do
+                        [ -f "$source_file" ] || continue
+                        target_file="$target_dir/$(basename "$source_file")"
+                        [ -f "$target_file" ] || cp -f "$source_file" "$target_file" 2>/dev/null
+                    done
+                    ;;
+            esac
+        done
     done
 }
 

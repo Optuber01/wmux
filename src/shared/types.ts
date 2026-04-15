@@ -34,6 +34,7 @@ export interface WorkspaceInfo {
   gitBranch?: string;
   gitDirty?: boolean;
   cwd?: string;
+  sessionSyncCwds?: string[];
   prNumber?: number;
   prStatus?: 'open' | 'merged' | 'closed';
   prLabel?: string;
@@ -188,6 +189,7 @@ export interface SavedSession {
     pinned?: boolean;
     shell: string;
     cwd: string;
+    sessionSyncCwds?: string[];
     splitTree: SplitNode;
     browserUrl?: string;
     browserOpen?: boolean;

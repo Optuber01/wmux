@@ -310,6 +310,7 @@ export function useTerminal({ surfaceId, shell, cwd, visible = true, focused = f
 
     const workspace = getWorkspaceForSurface(surfaceId);
     const workspaceId = workspace?.id;
+    const sessionSyncCwds = workspace?.sessionSyncCwds;
 
     // If surfaceId is given AND a PTY already exists for it (agent spawn or re-mount), attach to it
     if (surfaceId && window.wmux.pty.has) {
@@ -324,6 +325,7 @@ export function useTerminal({ surfaceId, shell, cwd, visible = true, focused = f
             env: {},
             surfaceId,
             workspaceId,
+            sessionSyncCwds,
             restoreCommand: getRestorableCommand(restoreCommand, { surfaceId, workspaceId, shell }),
           })
             .then((created: { id: string; shell: string }) => {
@@ -340,6 +342,7 @@ export function useTerminal({ surfaceId, shell, cwd, visible = true, focused = f
         cwd: cwd ?? '',
         env: {},
         workspaceId,
+        sessionSyncCwds,
         restoreCommand: getRestorableCommand(restoreCommand, { surfaceId, workspaceId, shell }),
       })
         .then((created: { id: string; shell: string }) => {

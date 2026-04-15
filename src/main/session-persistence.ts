@@ -24,6 +24,7 @@ export interface SessionData {
       pinned: boolean;
       shell: string;
       cwd?: string;
+      sessionSyncCwds?: string[];
       splitTree: any; // SplitNode serialized
       browserUrl?: string;
       browserOpen?: boolean;

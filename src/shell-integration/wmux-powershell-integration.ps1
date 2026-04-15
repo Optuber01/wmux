@@ -77,17 +77,25 @@ function Sync-WmuxProjectPiSessions {
     $root = Get-WmuxPiSessionRoot
     if (-not (Test-Path $root)) { return }
 
-    $bucket = Get-WmuxPiBucketForCwd $ProjectPath
-    if ([string]::IsNullOrWhiteSpace($bucket) -or $bucket.Length -lt 3) { return }
-    $prefix = $bucket.Substring(0, $bucket.Length - 2)
+    $projects = @($ProjectPath)
+    if (-not [string]::IsNullOrWhiteSpace($env:WMUX_SESSION_SYNC_CWDS)) {
+        $projects += ($env:WMUX_SESSION_SYNC_CWDS -split '\|\|' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+    }
+    $projects = $projects | Select-Object -Unique
 
-    Get-ChildItem $root -Directory -ErrorAction SilentlyContinue | Where-Object {
-        $_.Name -notlike '--wmux-workspace-*' -and ($_.Name -ieq $bucket -or $_.Name.StartsWith($prefix + '-', [System.StringComparison]::OrdinalIgnoreCase))
-    } | ForEach-Object {
-        Get-ChildItem $_.FullName -Filter '*.jsonl' -File -ErrorAction SilentlyContinue | ForEach-Object {
-            $targetFile = Join-Path $TargetDir $_.Name
-            if (-not (Test-Path $targetFile)) {
-                Copy-Item $_.FullName $targetFile -Force
+    foreach ($project in $projects) {
+        $bucket = Get-WmuxPiBucketForCwd $project
+        if ([string]::IsNullOrWhiteSpace($bucket) -or $bucket.Length -lt 3) { continue }
+        $prefix = $bucket.Substring(0, $bucket.Length - 2)
+
+        Get-ChildItem $root -Directory -ErrorAction SilentlyContinue | Where-Object {
+            $_.Name -notlike '--wmux-workspace-*' -and ($_.Name -ieq $bucket -or $_.Name.StartsWith($prefix + '-', [System.StringComparison]::OrdinalIgnoreCase))
+        } | ForEach-Object {
+            Get-ChildItem $_.FullName -Filter '*.jsonl' -File -ErrorAction SilentlyContinue | ForEach-Object {
+                $targetFile = Join-Path $TargetDir $_.Name
+                if (-not (Test-Path $targetFile)) {
+                    Copy-Item $_.FullName $targetFile -Force
+                }
             }
         }
     }
