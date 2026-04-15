@@ -38,7 +38,6 @@ export interface WorkspaceInfo {
   shellState?: 'idle' | 'running' | 'interrupted';
   browserUrl?: string;
   browserOpen?: boolean;
-  browserLinkedSurfaceId?: SurfaceId;
 }
 
 // Surface
@@ -166,7 +165,6 @@ export interface SavedSession {
     splitTree: SplitNode;
     browserUrl?: string;
     browserOpen?: boolean;
-    browserLinkedSurfaceId?: SurfaceId;
   }>;
   sidebarWidth: number;
   browserWidth?: number;

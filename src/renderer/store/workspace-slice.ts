@@ -47,7 +47,6 @@ export const createWorkspaceSlice: StateCreator<WorkspaceSlice> = (set, get) => 
       shellState: options.shellState,
       browserUrl: options.browserUrl,
       browserOpen: options.browserOpen ?? true,
-      browserLinkedSurfaceId: options.browserLinkedSurfaceId,
     };
 
     set((state) => {
@@ -128,7 +127,6 @@ export const createWorkspaceSlice: StateCreator<WorkspaceSlice> = (set, get) => 
       cwd: config.cwd,
       browserUrl: config.browserUrl,
       browserOpen: config.browserOpen ?? true,
-      browserLinkedSurfaceId: config.browserLinkedSurfaceId,
     }));
 
     const activeWorkspaceId = desiredActiveWorkspaceId && newWorkspaces.some((w) => w.id === desiredActiveWorkspaceId)

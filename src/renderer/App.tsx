@@ -83,7 +83,6 @@ export default function App() {
     sidebarVisible,
     shortcuts,
     workspacePrefs,
-    browserPrefs,
     notifications,
     markRead,
     markAllRead,
@@ -431,7 +430,6 @@ export default function App() {
             splitTree: ws.splitTree,
             browserUrl: ws.browserUrl,
             browserOpen: ws.browserOpen,
-            browserLinkedSurfaceId: ws.browserLinkedSurfaceId,
           })),
         }],
       };
@@ -456,15 +454,6 @@ export default function App() {
       setFocusedPaneId(paneIds[0]);
     }
   }, [activeWorkspace?.id, activeWorkspace?.splitTree]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    if (!browserPrefs.followTerminalFocus || !activeWorkspace || !focusedPaneId) return;
-    const leaf = findLeaf(activeWorkspace.splitTree, focusedPaneId);
-    const linkedSurface = leaf?.surfaces?.[leaf.activeSurfaceIndex ?? 0];
-    if (!linkedSurface || linkedSurface.type !== 'terminal') return;
-    if (activeWorkspace.browserLinkedSurfaceId === linkedSurface.id) return;
-    updateWorkspaceMetadata(activeWorkspace.id, { browserLinkedSurfaceId: linkedSurface.id });
-  }, [activeWorkspace, browserPrefs.followTerminalFocus, focusedPaneId, updateWorkspaceMetadata]);
 
   const handleRatioChange = useCallback(
     (leftPaneId: PaneId, rightPaneId: PaneId, ratio: number) => {
@@ -510,7 +499,6 @@ export default function App() {
         splitTree: ws.splitTree,
         browserUrl: ws.browserUrl,
         browserOpen: ws.browserOpen,
-        browserLinkedSurfaceId: ws.browserLinkedSurfaceId,
       })),
       sidebarWidth,
       browserWidth,

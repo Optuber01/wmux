@@ -27,7 +27,6 @@ export interface SessionData {
       splitTree: any; // SplitNode serialized
       browserUrl?: string;
       browserOpen?: boolean;
-      browserLinkedSurfaceId?: string;
     }>;
   }>;
 }

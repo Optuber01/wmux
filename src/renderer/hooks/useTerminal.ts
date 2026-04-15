@@ -7,7 +7,7 @@ import { SearchAddon } from '@xterm/addon-search';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { ImageAddon } from '@xterm/addon-image';
 import { useStore } from '../store';
-import { SplitNode, SurfaceId } from '../../shared/types';
+import { SplitNode } from '../../shared/types';
 import '@xterm/xterm/css/xterm.css';
 
 declare global {
@@ -43,15 +43,6 @@ function getBrowserSurfaceIdForSurface(surfaceId?: string): string | null {
   return workspace ? `browser-${workspace.id}` : null;
 }
 
-function linkBrowserToSurface(surfaceId?: string): void {
-  if (!surfaceId) return;
-  const { workspaces, updateWorkspaceMetadata } = useStore.getState();
-  const workspace = workspaces.find((ws) => treeHasSurface(ws.splitTree, surfaceId));
-  if (!workspace) return;
-  if (workspace.browserLinkedSurfaceId === surfaceId) return;
-  updateWorkspaceMetadata(workspace.id, { browserLinkedSurfaceId: surfaceId as SurfaceId, browserOpen: true });
-}
-
 export function useTerminal({ surfaceId, shell, cwd, visible = true }: UseTerminalOptions = {}): UseTerminalResult {
   const terminalRef = useRef<HTMLDivElement | null>(null);
   const xtermRef = useRef<Terminal | null>(null);
@@ -60,12 +51,6 @@ export function useTerminal({ surfaceId, shell, cwd, visible = true }: UseTermin
   const ptyIdRef = useRef<string | null>(null);
   const cleanupFnsRef = useRef<Array<() => void>>([]);
   const terminalPrefs = useStore((state) => state.terminalPrefs);
-  const browserPrefs = useStore((state) => state.browserPrefs);
-  const browserPrefsRef = useRef(browserPrefs);
-
-  useEffect(() => {
-    browserPrefsRef.current = browserPrefs;
-  }, [browserPrefs]);
 
   const fit = () => {
     if (fitAddonRef.current) {
@@ -103,16 +88,19 @@ export function useTerminal({ surfaceId, shell, cwd, visible = true }: UseTermin
     // Create and load addons
     const fitAddon = new FitAddon();
     const webLinksAddon = new WebLinksAddon((_event, uri) => {
-      const browserSurfaceId = getBrowserSurfaceIdForSurface(surfaceId);
-      const prefs = browserPrefsRef.current;
-      linkBrowserToSurface(surfaceId);
-
-      if (browserSurfaceId) {
-        window.wmux?.browser?.navigate?.(browserSurfaceId, uri);
-      }
-      if (prefs.mirrorToDefaultBrowser) {
-        window.wmux?.system?.openExternal?.(uri);
-      }
+      // Intercept localhost URLs → open in the same workspace's browser panel
+      try {
+        const url = new URL(uri);
+        if (url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname === '0.0.0.0') {
+          const browserSurfaceId = getBrowserSurfaceIdForSurface(surfaceId);
+          if (browserSurfaceId) {
+            window.wmux?.browser?.navigate?.(browserSurfaceId, uri);
+            return;
+          }
+        }
+      } catch {}
+      // Non-localhost URLs → open in system browser
+      window.wmux?.system?.openExternal?.(uri);
     });
     const searchAddon = new SearchAddon();
     const unicode11Addon = new Unicode11Addon();

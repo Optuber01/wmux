@@ -16,14 +16,7 @@ function loadPersistedSettings(): PersistedSettings {
   if (typeof window === 'undefined' || !window.localStorage) return {};
   try {
     const raw = window.localStorage.getItem(SETTINGS_STORAGE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as PersistedSettings & { browserPrefs?: BrowserPrefs & { navigationTarget?: 'embedded' | 'defaultBrowser' | 'both' } };
-    if (parsed.browserPrefs && 'navigationTarget' in parsed.browserPrefs) {
-      const legacyTarget = parsed.browserPrefs.navigationTarget;
-      delete (parsed.browserPrefs as any).navigationTarget;
-      parsed.browserPrefs.mirrorToDefaultBrowser = legacyTarget === 'both';
-    }
-    return parsed;
+    return raw ? JSON.parse(raw) as PersistedSettings : {};
   } catch {
     return {};
   }
@@ -215,15 +208,11 @@ export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
 export interface BrowserPrefs {
   searchEngine: 'google' | 'duckduckgo' | 'bing' | 'brave';
   devToolsIcon: 'default' | 'compact' | 'hidden';
-  mirrorToDefaultBrowser: boolean;
-  followTerminalFocus: boolean;
 }
 
 export const DEFAULT_BROWSER_PREFS: BrowserPrefs = {
   searchEngine: 'google',
   devToolsIcon: 'default',
-  mirrorToDefaultBrowser: false,
-  followTerminalFocus: true,
 };
 
 // ─── Slice interface ──────────────────────────────────────────────────────────

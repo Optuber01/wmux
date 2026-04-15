@@ -1,7 +1,6 @@
-import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
+import { useState, useRef, useCallback, useEffect } from 'react';
 import AddressBar from './AddressBar';
 import { useStore } from '../../store';
-import { SplitNode, SurfaceId } from '../../../shared/types';
 import '../../styles/browser.css';
 
 interface BrowserPaneProps {
@@ -22,16 +21,6 @@ function buildSearchUrl(query: string, engine: 'google' | 'duckduckgo' | 'bing' 
   }
 }
 
-function getSurfaceLabel(node: SplitNode, surfaceId?: SurfaceId): string | null {
-  if (!surfaceId) return null;
-  if (node.type === 'leaf') {
-    const surface = node.surfaces.find((item) => item.id === surfaceId);
-    if (!surface) return null;
-    return surface.customTitle || (surface.type === 'terminal' ? 'Terminal' : surface.type);
-  }
-  return getSurfaceLabel(node.children[0], surfaceId) || getSurfaceLabel(node.children[1], surfaceId);
-}
-
 export default function BrowserPane({ initialUrl = 'https://github.com/amirlehmam/wmux', surfaceId, onUrlChange }: BrowserPaneProps) {
   const [url, setUrl] = useState(initialUrl);
   const [currentUrl, setCurrentUrl] = useState(initialUrl);
@@ -40,14 +29,6 @@ export default function BrowserPane({ initialUrl = 'https://github.com/amirlehma
   const [canGoForward, setCanGoForward] = useState(false);
   const webviewRef = useRef<any>(null);
   const browserPrefs = useStore((state) => state.browserPrefs);
-  const workspaceId = useMemo(() => (
-    surfaceId.startsWith('browser-') ? surfaceId.slice('browser-'.length) : null
-  ), [surfaceId]);
-  const workspace = useStore((state) => state.workspaces.find((item) => item.id === workspaceId));
-  const linkedTerminalLabel = useMemo(
-    () => workspace ? getSurfaceLabel(workspace.splitTree, workspace.browserLinkedSurfaceId) : null,
-    [workspace],
-  );
 
   const navigate = useCallback((newUrl: string) => {
     let resolved = newUrl;
@@ -58,32 +39,18 @@ export default function BrowserPane({ initialUrl = 'https://github.com/amirlehma
         resolved = buildSearchUrl(newUrl, browserPrefs.searchEngine);
       }
     }
-
     setUrl(resolved);
     setCurrentUrl(resolved);
-    onUrlChange?.(resolved);
-
     if (webviewRef.current) {
       webviewRef.current.loadURL(resolved);
     }
-    if (browserPrefs.mirrorToDefaultBrowser) {
-      window.wmux?.system?.openExternal?.(resolved);
-    }
-  }, [browserPrefs.mirrorToDefaultBrowser, browserPrefs.searchEngine, onUrlChange]);
+  }, [browserPrefs.searchEngine]);
 
   const goBack = useCallback(() => webviewRef.current?.goBack(), []);
   const goForward = useCallback(() => webviewRef.current?.goForward(), []);
-  const reload = useCallback(() => {
-    webviewRef.current?.reload();
-    if (browserPrefs.mirrorToDefaultBrowser && currentUrl) {
-      window.wmux?.system?.openExternal?.(currentUrl);
-    }
-  }, [browserPrefs.mirrorToDefaultBrowser, currentUrl]);
+  const reload = useCallback(() => webviewRef.current?.reload(), []);
   const stop = useCallback(() => webviewRef.current?.stop(), []);
   const openDevTools = useCallback(() => webviewRef.current?.openDevTools(), []);
-  const openExternal = useCallback(() => {
-    if (currentUrl) window.wmux?.system?.openExternal?.(currentUrl);
-  }, [currentUrl]);
 
   useEffect(() => {
     const wv = webviewRef.current;
@@ -118,10 +85,7 @@ export default function BrowserPane({ initialUrl = 'https://github.com/amirlehma
 
   useEffect(() => {
     const wv = webviewRef.current;
-    if (!wv) {
-      window.wmux?.cdp?.detach?.();
-      return;
-    }
+    if (!wv) return;
     const onAttach = () => {
       const wcId = wv.getWebContentsId?.();
       if (wcId && window.wmux?.cdp?.attach) {
@@ -135,7 +99,6 @@ export default function BrowserPane({ initialUrl = 'https://github.com/amirlehma
     };
   }, []);
 
-  // Listen for programmatic navigation (e.g. auto-navigate on dev server detection)
   useEffect(() => {
     const handler = (e: Event) => {
       const detail = (e as CustomEvent).detail || {};
@@ -152,8 +115,6 @@ export default function BrowserPane({ initialUrl = 'https://github.com/amirlehma
     setCurrentUrl(initialUrl);
   }, [initialUrl]);
 
-  const modeLabel = browserPrefs.mirrorToDefaultBrowser ? 'Chromium + Default' : 'Chromium';
-
   return (
     <div className="browser-pane">
       <AddressBar
@@ -167,9 +128,6 @@ export default function BrowserPane({ initialUrl = 'https://github.com/amirlehma
         onReload={reload}
         onStop={stop}
         onDevTools={openDevTools}
-        onOpenExternal={openExternal}
-        linkedTerminalLabel={linkedTerminalLabel || undefined}
-        modeLabel={modeLabel}
       />
       {/* @ts-ignore — webview is an Electron-specific HTML element */}
       <webview
