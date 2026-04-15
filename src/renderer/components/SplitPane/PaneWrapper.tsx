@@ -173,6 +173,7 @@ export default function PaneWrapper({ leaf, workspaceId, isFocused }: PaneWrappe
               cwd={workspace?.cwd}
               focused={isFocused && isActive}
               visible={isVisible}
+              restoreCommand={surface.shellState === 'running' ? surface.lastCommand : undefined}
               showFindBar={findBarVisible && isFocused && isActive}
               onFindBarClose={handleFindBarClose}
               copyModeActive={copyModeActive && isFocused && isActive}

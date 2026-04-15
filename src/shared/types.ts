@@ -16,6 +16,8 @@ export interface SurfaceRef {
   type: SurfaceType;
   customTitle?: string;
   shell?: string;
+  lastCommand?: string;
+  shellState?: 'idle' | 'running' | 'interrupted';
 }
 
 // Workspace

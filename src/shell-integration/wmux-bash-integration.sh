@@ -49,10 +49,22 @@ _wmux_precmd() {
     _wmux_report "ports_kick ${WMUX_SURFACE_ID}"
 }
 
+_wmux_report_command() {
+    local surface_id="${WMUX_SURFACE_ID}"
+    local command_line="$1"
+    [ -z "$surface_id" ] && return
+    [ -z "$command_line" ] && return
+    local encoded
+    encoded=$(printf '%s' "$command_line" | base64 | tr -d '\r\n')
+    [ -z "$encoded" ] && return
+    _wmux_report "report_command $surface_id $encoded"
+}
+
 # Report "running" before a command executes (pre-execution hook)
 _wmux_preexec() {
     local surface_id="${WMUX_SURFACE_ID}"
     [ -z "$surface_id" ] && return
+    _wmux_report_command "$1"
     _wmux_report "report_shell_state $surface_id running"
 }
 
@@ -65,6 +77,6 @@ if [ -n "$ZSH_VERSION" ]; then
 elif [ -n "$BASH_VERSION" ]; then
     # Bash: DEBUG trap as preexec, PROMPT_COMMAND as precmd
     _wmux_bash_preexec_active=0
-    trap '_wmux_bash_preexec_active=1; _wmux_preexec' DEBUG
+    trap '_wmux_bash_preexec_active=1; _wmux_preexec "$BASH_COMMAND"' DEBUG
     PROMPT_COMMAND="_wmux_precmd; _wmux_bash_preexec_active=0${PROMPT_COMMAND:+;$PROMPT_COMMAND}"
 fi

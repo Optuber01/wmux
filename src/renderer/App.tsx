@@ -26,6 +26,23 @@ function findLeafFromTree(node: SplitNode, paneId: PaneId): (SplitNode & { type:
   return findLeafFromTree(node.children[0], paneId) || findLeafFromTree(node.children[1], paneId);
 }
 
+function findSurfaceInTree(node: SplitNode, surfaceId: SurfaceId): { paneId: PaneId; index: number } | null {
+  if (node.type === 'leaf') {
+    const index = node.surfaces.findIndex((surface) => surface.id === surfaceId);
+    return index >= 0 ? { paneId: node.paneId, index } : null;
+  }
+  return findSurfaceInTree(node.children[0], surfaceId) || findSurfaceInTree(node.children[1], surfaceId);
+}
+
+function decodeBase64Utf8(value?: string): string {
+  if (!value) return '';
+  try {
+    return decodeURIComponent(Array.from(atob(value), (char) => `%${char.charCodeAt(0).toString(16).padStart(2, '0')}`).join(''));
+  } catch {
+    return '';
+  }
+}
+
 /** Find the bottom-most pane in the split tree (follows last child of vertical splits) */
 function findBottomPane(node: SplitNode): PaneId | null {
   if (node.type === 'leaf') return node.paneId;
@@ -87,6 +104,7 @@ export default function App() {
     markRead,
     markAllRead,
     selectSurface,
+    updateSurface,
     setAgentMeta,
     addNotification,
     toggleSidebar,
@@ -218,7 +236,11 @@ export default function App() {
 
         const addSurfaceToLeaf = (node: SplitNode): SplitNode => {
           if (node.type === 'leaf' && node.paneId === paneId) {
-            return { ...node, surfaces: [...node.surfaces, { id: surfaceId, type: 'terminal' }], activeSurfaceIndex: node.surfaces.length };
+            return {
+              ...node,
+              surfaces: [...node.surfaces, { id: surfaceId, type: 'terminal', lastCommand: event.cmd, shellState: 'running' }],
+              activeSurfaceIndex: node.surfaces.length,
+            };
           }
           if (node.type === 'branch') {
             return { ...node, children: [addSurfaceToLeaf(node.children[0]), addSurfaceToLeaf(node.children[1])] as [SplitNode, SplitNode] };
@@ -277,6 +299,15 @@ export default function App() {
             case 'report_pwd':
               updateWorkspaceMetadata(ws.id, { cwd: cmd.args?.[0] });
               break;
+            case 'report_command': {
+              const commandLine = decodeBase64Utf8(cmd.args?.[0]).trim();
+              if (!commandLine) break;
+              const surface = findSurfaceInTree(ws.splitTree, cmd.surfaceId as SurfaceId);
+              if (surface) {
+                updateSurface(ws.id, surface.paneId, cmd.surfaceId as SurfaceId, { lastCommand: commandLine });
+              }
+              break;
+            }
             case 'report_git_branch': {
               const branch = cmd.args?.[0];
               const dirty = cmd.args?.[1] === 'dirty';
@@ -302,6 +333,10 @@ export default function App() {
               const newState = cmd.args?.[0] as 'idle' | 'running' | 'interrupted';
               const prevState = ws.shellState;
               updateWorkspaceMetadata(ws.id, { shellState: newState });
+              const surface = findSurfaceInTree(ws.splitTree, cmd.surfaceId as SurfaceId);
+              if (surface) {
+                updateSurface(ws.id, surface.paneId, cmd.surfaceId as SurfaceId, { shellState: newState });
+              }
 
               // Track when command started running
               if (newState === 'running') {

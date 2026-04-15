@@ -7,6 +7,7 @@ import { SearchAddon } from '@xterm/addon-search';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { ImageAddon } from '@xterm/addon-image';
 import { useStore } from '../store';
+import { getRestorableCommand } from '../utils/terminal-restore';
 import { SplitNode } from '../../shared/types';
 import '@xterm/xterm/css/xterm.css';
 
@@ -24,6 +25,8 @@ interface UseTerminalOptions {
   visible?: boolean;
   /** Whether this terminal should receive keyboard focus */
   focused?: boolean;
+  /** Command to relaunch automatically when a fresh PTY must be recreated */
+  restoreCommand?: string;
 }
 
 interface UseTerminalResult {
@@ -60,7 +63,7 @@ function openLinkForSurface(uri: string, surfaceId?: string, openExternal = fals
   window.wmux?.browser?.navigate?.(`browser-${workspace.id}`, uri);
 }
 
-export function useTerminal({ surfaceId, shell, cwd, visible = true, focused = false }: UseTerminalOptions = {}): UseTerminalResult {
+export function useTerminal({ surfaceId, shell, cwd, visible = true, focused = false, restoreCommand }: UseTerminalOptions = {}): UseTerminalResult {
   const terminalRef = useRef<HTMLDivElement | null>(null);
   const xtermRef = useRef<Terminal | null>(null);
   const fitAddonRef = useRef<FitAddon | null>(null);
@@ -283,14 +286,25 @@ export function useTerminal({ surfaceId, shell, cwd, visible = true, focused = f
           attachToPty(surfaceId!);
         } else {
           // No existing PTY — create a new one, passing surfaceId so PTY ID = Surface ID
-          window.wmux.pty.create({ shell: shell || '', cwd: cwd ?? '', env: {}, surfaceId })
+          window.wmux.pty.create({
+            shell: shell || '',
+            cwd: cwd ?? '',
+            env: {},
+            surfaceId,
+            restoreCommand: getRestorableCommand(restoreCommand),
+          })
             .then(attachToPty)
             .catch((err: unknown) => terminal.writeln(`\r\n\x1b[31m[failed to create PTY: ${err}]\x1b[0m`));
         }
       });
     } else {
       // No surfaceId hint — always create new PTY
-      window.wmux.pty.create({ shell: shell || '', cwd: cwd ?? '', env: {} })
+      window.wmux.pty.create({
+        shell: shell || '',
+        cwd: cwd ?? '',
+        env: {},
+        restoreCommand: getRestorableCommand(restoreCommand),
+      })
         .then(attachToPty)
         .catch((err: unknown) => terminal.writeln(`\r\n\x1b[31m[failed to create PTY: ${err}]\x1b[0m`));
     }

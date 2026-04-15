@@ -67,9 +67,28 @@ function Report-ShellState {
     }
 }
 
+# Report the raw command line so wmux can relaunch resumable tools on restart
+function Report-Command {
+    param([string]$CommandLine)
+    $surfaceId = $env:WMUX_SURFACE_ID
+    if (-not $surfaceId -or [string]::IsNullOrWhiteSpace($CommandLine)) { return }
+    try {
+        $encoded = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($CommandLine))
+        Send-WmuxMessage "report_command $surfaceId $encoded"
+    } catch {
+        # Silently ignore encoding/reporting errors
+    }
+}
+
 # Report "running" when user executes a command (pre-execution hook)
 if (Get-Module -Name PSReadLine -ErrorAction SilentlyContinue) {
     Set-PSReadLineKeyHandler -Key Enter -ScriptBlock {
+        $line = ''
+        $cursor = 0
+        try {
+            [Microsoft.PowerShell.PSConsoleReadLine]::GetBufferState([ref]$line, [ref]$cursor)
+        } catch {}
+        Report-Command $line
         # Report running state before the command executes
         Report-ShellState "running"
         # Accept the line (execute the command)

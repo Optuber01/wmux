@@ -100,6 +100,8 @@ export interface CreateOptions {
   /** When provided, use this as the PTY key instead of generating a new one.
    *  This keeps Surface IDs and PTY IDs in sync for reliable re-attachment. */
   surfaceId?: SurfaceId;
+  /** Optional command to relaunch automatically when restoring a dead PTY after app restart. */
+  restoreCommand?: string;
 }
 
 export class PtyManager {
@@ -151,6 +153,25 @@ export class PtyManager {
       exitListeners: new Set(),
     };
 
+    const restoreCommand = options.restoreCommand?.trim();
+    let restoreTimer: NodeJS.Timeout | null = null;
+    const runRestoreCommand = () => {
+      if (!restoreCommand) return;
+      if (restoreTimer) {
+        clearTimeout(restoreTimer);
+        restoreTimer = null;
+      }
+      try {
+        ptyProcess.write(restoreCommand + '\r');
+      } catch {
+        // Ignore restore injection failures — user still gets a fresh shell
+      }
+    };
+
+    if (restoreCommand) {
+      restoreTimer = setTimeout(runRestoreCommand, 900);
+    }
+
     ptyProcess.onData((data) => {
       for (const listener of entry.dataListeners) {
         listener(data);
@@ -158,6 +179,10 @@ export class PtyManager {
     });
 
     ptyProcess.onExit(({ exitCode }) => {
+      if (restoreTimer) {
+        clearTimeout(restoreTimer);
+        restoreTimer = null;
+      }
       for (const listener of entry.exitListeners) {
         listener(exitCode);
       }

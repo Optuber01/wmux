@@ -10,6 +10,7 @@ interface TerminalPaneProps {
   cwd?: string;
   focused?: boolean;
   visible?: boolean;
+  restoreCommand?: string;
   showFindBar?: boolean;
   onFindBarClose?: () => void;
   copyModeActive?: boolean;
@@ -21,11 +22,12 @@ export default function TerminalPane({
   cwd,
   focused = true,
   visible = true,
+  restoreCommand,
   showFindBar = false,
   onFindBarClose,
   copyModeActive = false,
 }: TerminalPaneProps) {
-  const { terminalRef, searchAddonRef } = useTerminal({ surfaceId, shell, cwd, visible, focused });
+  const { terminalRef, searchAddonRef } = useTerminal({ surfaceId, shell, cwd, visible, focused, restoreCommand });
 
   const [_lastQuery, setLastQuery] = useState('');
 

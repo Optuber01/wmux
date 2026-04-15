@@ -36,6 +36,9 @@ export interface SurfaceSlice {
   /** Rename a surface (set custom tab title) */
   renameSurface: (workspaceId: WorkspaceId, paneId: PaneId, surfaceId: SurfaceId, customTitle: string) => void;
 
+  /** Update arbitrary surface metadata without changing its position */
+  updateSurface: (workspaceId: WorkspaceId, paneId: PaneId, surfaceId: SurfaceId, patch: Partial<SurfaceRef>) => void;
+
   /** Split a pane and move a surface into the new pane (drag to edge) */
   splitAndMoveSurface: (
     workspaceId: WorkspaceId,
@@ -224,6 +227,26 @@ export const createSurfaceSlice: StateCreator<SliceState, [], [], SurfaceSlice> 
     const newSurfaces = leaf.surfaces.map((s) =>
       s.id === surfaceId ? { ...s, customTitle: customTitle || undefined } : s,
     );
+    const updatedTree = patchLeaf(ws.splitTree, paneId, { surfaces: newSurfaces });
+    updateSplitTree(workspaceId, updatedTree);
+  },
+
+  updateSurface(workspaceId, paneId, surfaceId, patch) {
+    const { workspaces, updateSplitTree } = get();
+    const ws = workspaces.find((w) => w.id === workspaceId);
+    if (!ws) return;
+
+    const leaf = findLeaf(ws.splitTree, paneId);
+    if (!leaf) return;
+
+    let changed = false;
+    const newSurfaces = leaf.surfaces.map((s) => {
+      if (s.id !== surfaceId) return s;
+      changed = true;
+      return { ...s, ...patch };
+    });
+    if (!changed) return;
+
     const updatedTree = patchLeaf(ws.splitTree, paneId, { surfaces: newSurfaces });
     updateSplitTree(workspaceId, updatedTree);
   },
