@@ -9,6 +9,14 @@
   Built on Electron + xterm.js. Originally forked from <a href="https://github.com/manaflow-ai/cmux">cmux</a>.
 </p>
 
+## Fork features
+
+- **Workspace-scoped Pi sessions** — each wmux workspace uses its own Pi session bucket, with sync from matching outside-wmux project threads.
+- **Resumable terminal restore** — restores running terminal commands after restart, with Pi-aware resume behavior.
+- **Sidebar organization** — folders, archive flow, workspace reordering, shell-aware tab labels, and better metadata handling.
+- **Browser/link workflow** — normal click opens in the wmux browser, Ctrl+Click opens the default system browser.
+- **Focus + scrolling fixes** — better pane/workspace focus restore and improved terminal scrolling stability when switching workspaces.
+
 <p align="center">
   <a href="https://github.com/Optuber01/wmux"><img src="https://img.shields.io/badge/platform-Windows-0078D4?logo=windows" alt="Windows" /></a>
   <a href="https://github.com/Optuber01/wmux/releases"><img src="https://img.shields.io/github/v/release/Optuber01/wmux?label=release&color=555" alt="Release" /></a>
@@ -354,11 +362,17 @@ src/
 
 wmux is a Windows reimplementation of [cmux](https://github.com/manaflow-ai/cmux), the macOS terminal for multitasking. Same design, same socket protocol, same philosophy. Tools built for cmux's API work with wmux.
 
+## Acknowledgements
+
+- Original wmux project: [amirlehmam/wmux](https://github.com/amirlehmam/wmux)
+- Original inspiration: [manaflow-ai/cmux](https://github.com/manaflow-ai/cmux)
+- Pi source repository: [badlogic/pi-mono](https://github.com/badlogic/pi-mono)
+
 ## Contributing
 
-- [GitHub Issues](https://github.com/amirlehmam/wmux/issues) -- bug reports and feature requests
-- [GitHub Discussions](https://github.com/amirlehmam/wmux/discussions) -- questions and ideas
+- [GitHub Issues](https://github.com/Optuber01/wmux/issues) -- bug reports and feature requests
+- [GitHub Discussions](https://github.com/Optuber01/wmux/discussions) -- questions and ideas
 
 ## License
 
-wmux is open source under [AGPL-3.0-or-later](LICENSE).
+wmux is open source under the same [MIT license](LICENSE) as the source project.
