@@ -205,7 +205,7 @@ export const createWorkspaceSlice: StateCreator<WorkspaceSlice> = (set, get) => 
         workspaces: [...state.workspaces, archivedEntry.workspace],
         folders,
         archivedWorkspaces: state.archivedWorkspaces.filter((entry) => entry.id !== id),
-        activeWorkspaceId: state.activeWorkspaceId ?? archivedEntry.workspace.id,
+        activeWorkspaceId: archivedEntry.workspace.id,
       };
     });
   },
@@ -226,7 +226,7 @@ export const createWorkspaceSlice: StateCreator<WorkspaceSlice> = (set, get) => 
         workspaces: [...state.workspaces, ...restoredWorkspaces],
         folders,
         archivedFolders: state.archivedFolders.filter((entry) => entry.id !== id),
-        activeWorkspaceId: state.activeWorkspaceId ?? restoredWorkspaces[0]?.id ?? null,
+        activeWorkspaceId: restoredWorkspaces[0]?.id ?? state.activeWorkspaceId,
       };
     });
   },

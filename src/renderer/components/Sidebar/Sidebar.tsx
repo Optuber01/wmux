@@ -3,6 +3,7 @@ import { WorkspaceInfo, WorkspaceId } from '../../../shared/types';
 import WorkspaceRow from './WorkspaceRow';
 import FolderRow from './FolderRow';
 import ArchiveManager from './ArchiveManager';
+import ConfirmDialog from './ConfirmDialog';
 import SidebarResizeHandle from './SidebarResizeHandle';
 import WorkspaceContextMenu from './WorkspaceContextMenu';
 import SessionMenu from './SessionMenu';
@@ -58,7 +59,15 @@ export default function Sidebar({
   const [sessionMenuOpen, setSessionMenuOpen] = useState(false);
   const [saveInputOpen, setSaveInputOpen] = useState(false);
   const [saveInputValue, setSaveInputValue] = useState('');
+  const [newFolderOpen, setNewFolderOpen] = useState(false);
+  const [newFolderValue, setNewFolderValue] = useState('');
   const [archiveManagerOpen, setArchiveManagerOpen] = useState(false);
+  const [confirmState, setConfirmState] = useState<null | {
+    title: string;
+    description: string;
+    confirmLabel?: string;
+    onConfirm: () => void;
+  }>(null);
 
   const {
     folders,
@@ -91,9 +100,8 @@ export default function Sidebar({
     return workspaces.filter((workspace) => !workspaceFolderMap.has(workspace.id));
   }, [workspaces, workspaceFolderMap]);
 
-  const confirmArchive = useCallback((label: string) => {
-    if (typeof window === 'undefined' || typeof window.confirm !== 'function') return true;
-    return window.confirm(`Archive ${label}?`);
+  const openConfirm = useCallback((title: string, description: string, onConfirm: () => void, confirmLabel = 'Archive') => {
+    setConfirmState({ title, description, onConfirm, confirmLabel });
   }, []);
 
   useEffect(() => {
@@ -130,6 +138,7 @@ export default function Sidebar({
       offClear?.();
     };
   }, [clearOrchestration, setOrchestration]);
+
 
   const handleResizeDelta = useCallback(
     (delta: number) => {
@@ -266,36 +275,62 @@ export default function Sidebar({
   const handleArchiveWorkspace = useCallback((id: WorkspaceId) => {
     const workspace = workspaces.find((entry) => entry.id === id);
     if (!workspace) return;
-    if (!confirmArchive(`workspace "${workspace.title}"`)) return;
-    onClose(id);
-  }, [confirmArchive, onClose, workspaces]);
+    openConfirm(
+      `Archive ${workspace.title}?`,
+      'This removes it from the sidebar and moves it into Archive so you can restore it later.',
+      () => onClose(id),
+    );
+  }, [onClose, openConfirm, workspaces]);
 
   const handleCloseOthers = useCallback(
     (id: WorkspaceId) => {
       const keepWorkspace = workspaces.find((entry) => entry.id === id);
       if (!keepWorkspace) return;
-      if (!confirmArchive(`all other workspaces except "${keepWorkspace.title}"`)) return;
-      workspaces
-        .filter((workspace) => workspace.id !== id)
-        .forEach((workspace) => onClose(workspace.id));
+      openConfirm(
+        `Archive everything except ${keepWorkspace.title}?`,
+        'All other workspaces will be moved into Archive.',
+        () => {
+          workspaces
+            .filter((workspace) => workspace.id !== id)
+            .forEach((workspace) => onClose(workspace.id));
+        },
+      );
     },
-    [confirmArchive, workspaces, onClose],
+    [onClose, openConfirm, workspaces],
   );
 
   const handleCreateFolder = useCallback(() => {
-    const value = typeof window === 'undefined' || typeof window.prompt !== 'function'
-      ? 'Temporary'
-      : window.prompt('Folder name', 'Temporary');
-    if (!value?.trim()) return;
-    createFolder(value.trim());
-  }, [createFolder]);
+    setSaveInputOpen(false);
+    setSessionMenuOpen(false);
+    setNewFolderOpen(true);
+    setNewFolderValue('Temporary');
+  }, []);
+
+  const submitNewFolder = useCallback(() => {
+    const title = newFolderValue.trim();
+    if (!title) return;
+    createFolder(title);
+    setNewFolderOpen(false);
+    setNewFolderValue('');
+  }, [createFolder, newFolderValue]);
 
   const handleArchiveFolder = useCallback((folderId: string) => {
     const folder = folders.find((entry) => entry.id === folderId);
     if (!folder) return;
-    if (!confirmArchive(`folder "${folder.title}" and its workspaces`)) return;
-    archiveFolder(folder.id);
-  }, [archiveFolder, confirmArchive, folders]);
+    openConfirm(
+      `Archive folder ${folder.title}?`,
+      'The folder and all workspaces inside it will be moved into Archive together.',
+      () => archiveFolder(folder.id),
+    );
+  }, [archiveFolder, folders, openConfirm]);
+
+  useEffect(() => {
+    const handler = () => {
+      if (activeWorkspaceId) handleArchiveWorkspace(activeWorkspaceId);
+    };
+    document.addEventListener('wmux:archive-workspace', handler);
+    return () => document.removeEventListener('wmux:archive-workspace', handler);
+  }, [activeWorkspaceId, handleArchiveWorkspace]);
 
   const renderWorkspace = useCallback((workspace: WorkspaceInfo, draggable = false) => (
     <WorkspaceRow
@@ -363,7 +398,22 @@ export default function Sidebar({
       </div>
 
       <div className="sidebar__footer">
-        {saveInputOpen ? (
+        {newFolderOpen ? (
+          <div className="sidebar__inline-form">
+            <input
+              className="sidebar__save-input"
+              placeholder="Folder name..."
+              value={newFolderValue}
+              onChange={(e) => setNewFolderValue(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && newFolderValue.trim()) submitNewFolder();
+                if (e.key === 'Escape') { setNewFolderOpen(false); setNewFolderValue(''); }
+              }}
+              autoFocus
+            />
+            <button className="sidebar__inline-form-btn" onClick={submitNewFolder}>Add</button>
+          </div>
+        ) : saveInputOpen ? (
           <input
             className="sidebar__save-input"
             placeholder="Session name..."
@@ -412,17 +462,23 @@ export default function Sidebar({
         archivedFolders={archivedFolders}
         archivedWorkspaces={archivedWorkspaces}
         onClose={() => setArchiveManagerOpen(false)}
-        onRestoreFolder={(id) => restoreArchivedFolder(id as any)}
-        onRestoreWorkspace={(id) => restoreArchivedWorkspace(id as any)}
-        onDeleteFolder={(id) => {
-          if (typeof window === 'undefined' || typeof window.confirm !== 'function' || window.confirm('Delete this archived folder permanently?')) {
-            deleteArchivedFolder(id as any);
-          }
-        }}
-        onDeleteWorkspace={(id) => {
-          if (typeof window === 'undefined' || typeof window.confirm !== 'function' || window.confirm('Delete this archived workspace permanently?')) {
-            deleteArchivedWorkspace(id as any);
-          }
+        onRestoreFolder={(id) => { restoreArchivedFolder(id as any); setArchiveManagerOpen(false); }}
+        onRestoreWorkspace={(id) => { restoreArchivedWorkspace(id as any); setArchiveManagerOpen(false); }}
+        onDeleteFolder={(id) => openConfirm('Delete archived folder?', 'This will permanently remove the archived folder and all saved workspace state inside it.', () => deleteArchivedFolder(id as any), 'Delete')}
+        onDeleteWorkspace={(id) => openConfirm('Delete archived workspace?', 'This will permanently remove the archived workspace from Archive.', () => deleteArchivedWorkspace(id as any), 'Delete')}
+      />
+
+      <ConfirmDialog
+        open={!!confirmState}
+        title={confirmState?.title || ''}
+        description={confirmState?.description || ''}
+        confirmLabel={confirmState?.confirmLabel || 'Archive'}
+        danger
+        onCancel={() => setConfirmState(null)}
+        onConfirm={() => {
+          const action = confirmState?.onConfirm;
+          setConfirmState(null);
+          action?.();
         }}
       />
 

@@ -184,11 +184,7 @@ export function useKeyboardShortcuts(
 
         case 'closeWorkspace': {
           if (activeWorkspaceId) {
-            const targetWorkspace = workspaces.find((workspace) => workspace.id === activeWorkspaceId);
-            const confirmed = typeof window === 'undefined' || typeof window.confirm !== 'function'
-              ? true
-              : window.confirm(`Archive workspace "${targetWorkspace?.title || 'this workspace'}"?`);
-            if (confirmed) closeWorkspace(activeWorkspaceId);
+            document.dispatchEvent(new CustomEvent('wmux:archive-workspace'));
           }
           break;
         }
