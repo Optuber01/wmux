@@ -8,6 +8,56 @@ export WMUX=1
 wmux() { node "$WMUX_CLI" "$@"; }
 export -f wmux
 
+_wmux_pi_has_explicit_session_arg() {
+    local arg
+    for arg in "$@"; do
+        case "$arg" in
+            -c|-r|--resume|--session|--fork|--no-session) return 0 ;;
+        esac
+    done
+    return 1
+}
+
+_wmux_pi_session_file() {
+    local dir="$HOME/.wmux/tool-sessions/pi"
+    mkdir -p "$dir" 2>/dev/null
+    printf '%s/%s.jsonl' "$dir" "$WMUX_SURFACE_ID"
+}
+
+_wmux_get_restorable_command() {
+    local command_line="$1"
+    [ -z "$command_line" ] && { printf '%s' "$command_line"; return; }
+
+    local trimmed="$command_line"
+    trimmed="${trimmed#${trimmed%%[![:space:]]*}}"
+    local first_word="${trimmed%%[[:space:]]*}"
+    local exe_name
+    exe_name=$(basename "${first_word%\"}")
+    exe_name="${exe_name#\"}"
+
+    case "${exe_name,,}" in
+        pi|pi.cmd|pi.exe) ;;
+        *) printf '%s' "$command_line"; return ;;
+    esac
+
+    if printf ' %s ' "$trimmed" | grep -Eq '(^|[[:space:]])(-c|-r|--resume|--session|--fork|--no-session)([[:space:]]|$)'; then
+        printf '%s' "$command_line"
+        return
+    fi
+
+    local remainder="${trimmed#"$first_word"}"
+    printf '%s --session "%s"%s' "$first_word" "$(_wmux_pi_session_file)" "$remainder"
+}
+
+pi() {
+    if _wmux_pi_has_explicit_session_arg "$@"; then
+        command pi "$@"
+        return
+    fi
+    command pi --session "$(_wmux_pi_session_file)" "$@"
+}
+export -f pi
+
 _wmux_report() {
     local msg="$1"
     # Write to temp file for main process to pick up
@@ -64,7 +114,7 @@ _wmux_report_command() {
 _wmux_preexec() {
     local surface_id="${WMUX_SURFACE_ID}"
     [ -z "$surface_id" ] && return
-    _wmux_report_command "$1"
+    _wmux_report_command "$(_wmux_get_restorable_command "$1")"
     _wmux_report "report_shell_state $surface_id running"
 }
 

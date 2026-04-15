@@ -291,7 +291,7 @@ export function useTerminal({ surfaceId, shell, cwd, visible = true, focused = f
             cwd: cwd ?? '',
             env: {},
             surfaceId,
-            restoreCommand: getRestorableCommand(restoreCommand),
+            restoreCommand: getRestorableCommand(restoreCommand, { surfaceId, shell }),
           })
             .then(attachToPty)
             .catch((err: unknown) => terminal.writeln(`\r\n\x1b[31m[failed to create PTY: ${err}]\x1b[0m`));
@@ -303,7 +303,7 @@ export function useTerminal({ surfaceId, shell, cwd, visible = true, focused = f
         shell: shell || '',
         cwd: cwd ?? '',
         env: {},
-        restoreCommand: getRestorableCommand(restoreCommand),
+        restoreCommand: getRestorableCommand(restoreCommand, { surfaceId, shell }),
       })
         .then(attachToPty)
         .catch((err: unknown) => terminal.writeln(`\r\n\x1b[31m[failed to create PTY: ${err}]\x1b[0m`));

@@ -15,6 +15,55 @@ try {
 # wmux CLI shortcut — Claude Code and users can just type: wmux browser open <url>
 function wmux { node "$env:WMUX_CLI" @args }
 
+$_wmux_resume_blocking_flags = @('-c', '-r', '--resume', '--session', '--fork', '--no-session')
+
+function Get-WmuxPiSessionFile {
+    $base = if ($env:APPDATA) { $env:APPDATA } else { Join-Path $HOME 'AppData\Roaming' }
+    $dir = Join-Path $base 'wmux\tool-sessions\pi'
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    Join-Path $dir ($env:WMUX_SURFACE_ID + '.jsonl')
+}
+
+function Test-WmuxPiExplicitSessionArgs {
+    param([string[]]$Arguments)
+    foreach ($arg in $Arguments) {
+        if (-not $arg) { continue }
+        if ($_wmux_resume_blocking_flags -contains $arg.ToLowerInvariant()) {
+            return $true
+        }
+    }
+    return $false
+}
+
+function Get-WmuxRestorableCommandLine {
+    param([string]$CommandLine)
+    if ([string]::IsNullOrWhiteSpace($CommandLine)) { return $CommandLine }
+    $trimmed = $CommandLine.Trim()
+    if ($trimmed -notmatch '^(?<exe>"[^"]+"|\S+)(?<rest>.*)$') { return $CommandLine }
+    $exe = $Matches['exe']
+    $rest = $Matches['rest']
+    $exeName = [System.IO.Path]::GetFileName($exe.Trim('"')).ToLowerInvariant()
+    if ($exeName -notin @('pi', 'pi.cmd', 'pi.exe')) { return $CommandLine }
+    if ($rest -match '(^|\s)(-c|-r|--resume|--session|--fork|--no-session)(\s|$)') { return $CommandLine }
+    return ($exe + ' --session ' + '"' + (Get-WmuxPiSessionFile) + '"' + $rest)
+}
+
+function pi {
+    $command = Get-Command pi -All | Where-Object { $_.CommandType -ne 'Function' } | Select-Object -First 1
+    if (-not $command) {
+        Write-Error 'pi executable not found'
+        return
+    }
+    $resolved = $command.Source
+    if (-not $resolved) { $resolved = $command.Path }
+    if (-not $resolved) { $resolved = $command.Definition }
+    $argumentList = @($args)
+    if (-not (Test-WmuxPiExplicitSessionArgs $argumentList)) {
+        $argumentList = @('--session', (Get-WmuxPiSessionFile)) + $argumentList
+    }
+    & $resolved @argumentList
+}
+
 # Named pipe client helper
 function Send-WmuxMessage {
     param([string]$Message)
@@ -88,7 +137,7 @@ if (Get-Module -Name PSReadLine -ErrorAction SilentlyContinue) {
         try {
             [Microsoft.PowerShell.PSConsoleReadLine]::GetBufferState([ref]$line, [ref]$cursor)
         } catch {}
-        Report-Command $line
+        Report-Command (Get-WmuxRestorableCommandLine $line)
         # Report running state before the command executes
         Report-ShellState "running"
         # Accept the line (execute the command)
