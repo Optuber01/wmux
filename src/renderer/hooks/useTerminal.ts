@@ -22,6 +22,8 @@ interface UseTerminalOptions {
   cwd?: string;
   /** Whether this terminal tab is currently visible (for refit on tab switch) */
   visible?: boolean;
+  /** Whether this terminal should receive keyboard focus */
+  focused?: boolean;
 }
 
 interface UseTerminalResult {
@@ -36,14 +38,29 @@ function treeHasSurface(node: SplitNode, surfaceId: string): boolean {
   return treeHasSurface(node.children[0], surfaceId) || treeHasSurface(node.children[1], surfaceId);
 }
 
-function getBrowserSurfaceIdForSurface(surfaceId?: string): string | null {
+function getWorkspaceForSurface(surfaceId?: string) {
   if (!surfaceId) return null;
   const { workspaces } = useStore.getState();
-  const workspace = workspaces.find((ws) => treeHasSurface(ws.splitTree, surfaceId));
-  return workspace ? `browser-${workspace.id}` : null;
+  return workspaces.find((ws) => treeHasSurface(ws.splitTree, surfaceId)) ?? null;
 }
 
-export function useTerminal({ surfaceId, shell, cwd, visible = true }: UseTerminalOptions = {}): UseTerminalResult {
+function openLinkForSurface(uri: string, surfaceId?: string, openExternal = false): void {
+  const state = useStore.getState();
+  const workspace = getWorkspaceForSurface(surfaceId);
+
+  if (openExternal || !workspace || !workspace.browserOpen) {
+    window.wmux?.system?.openExternal?.(uri);
+    return;
+  }
+
+  state.updateWorkspaceMetadata(workspace.id, {
+    browserOpen: true,
+    browserUrl: uri,
+  });
+  window.wmux?.browser?.navigate?.(`browser-${workspace.id}`, uri);
+}
+
+export function useTerminal({ surfaceId, shell, cwd, visible = true, focused = false }: UseTerminalOptions = {}): UseTerminalResult {
   const terminalRef = useRef<HTMLDivElement | null>(null);
   const xtermRef = useRef<Terminal | null>(null);
   const fitAddonRef = useRef<FitAddon | null>(null);
@@ -87,20 +104,9 @@ export function useTerminal({ surfaceId, shell, cwd, visible = true }: UseTermin
 
     // Create and load addons
     const fitAddon = new FitAddon();
-    const webLinksAddon = new WebLinksAddon((_event, uri) => {
-      // Intercept localhost URLs → open in the same workspace's browser panel
-      try {
-        const url = new URL(uri);
-        if (url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname === '0.0.0.0') {
-          const browserSurfaceId = getBrowserSurfaceIdForSurface(surfaceId);
-          if (browserSurfaceId) {
-            window.wmux?.browser?.navigate?.(browserSurfaceId, uri);
-            return;
-          }
-        }
-      } catch {}
-      // Non-localhost URLs → open in system browser
-      window.wmux?.system?.openExternal?.(uri);
+    const webLinksAddon = new WebLinksAddon((event, uri) => {
+      const openExternal = !!event?.ctrlKey || !!event?.metaKey;
+      openLinkForSurface(uri, surfaceId, openExternal);
     });
     const searchAddon = new SearchAddon();
     const unicode11Addon = new Unicode11Addon();
@@ -362,6 +368,13 @@ export function useTerminal({ surfaceId, shell, cwd, visible = true }: UseTermin
       });
     }
   }, [visible]);
+
+  useEffect(() => {
+    if (!focused || !visible || !xtermRef.current) return;
+    requestAnimationFrame(() => {
+      xtermRef.current?.focus();
+    });
+  }, [focused, visible]);
 
   return { terminalRef, fit, xtermRef, searchAddonRef };
 }

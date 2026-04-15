@@ -64,6 +64,8 @@ export type ShortcutAction =
   | 'newSurface'
   | 'nextSurface'
   | 'prevSurface'
+  | 'nextPane'
+  | 'prevPane'
   | 'jumpToUnread'
   | 'showNotifications'
   | 'flashFocused'
@@ -107,6 +109,8 @@ export const DEFAULT_SHORTCUTS: Record<ShortcutAction, ShortcutBinding> = {
   newSurface:        { key: 't', ctrl: true },
   nextSurface:       { key: ']', ctrl: true, shift: true },
   prevSurface:       { key: '[', ctrl: true, shift: true },
+  nextPane:          { key: 'PageDown', alt: true },
+  prevPane:          { key: 'PageUp', alt: true },
   jumpToUnread:      { key: 'u', ctrl: true, shift: true },
   showNotifications: { key: 'n', ctrl: true, alt: true },
   flashFocused:      { key: 'f', ctrl: true, alt: true },

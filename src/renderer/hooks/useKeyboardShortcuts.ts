@@ -330,6 +330,30 @@ export function useKeyboardShortcuts(
           break;
         }
 
+        case 'nextPane': {
+          if (!activeWorkspaceId) break;
+          const ws = state.workspaces.find((w) => w.id === activeWorkspaceId);
+          if (!ws) break;
+          const paneIds = getAllPaneIds(ws.splitTree);
+          if (paneIds.length === 0) break;
+          const currentIdx = focusedPaneId ? paneIds.indexOf(focusedPaneId) : -1;
+          const nextIdx = currentIdx === -1 ? 0 : (currentIdx + 1) % paneIds.length;
+          onFocusPane?.(paneIds[nextIdx]);
+          break;
+        }
+
+        case 'prevPane': {
+          if (!activeWorkspaceId) break;
+          const ws = state.workspaces.find((w) => w.id === activeWorkspaceId);
+          if (!ws) break;
+          const paneIds = getAllPaneIds(ws.splitTree);
+          if (paneIds.length === 0) break;
+          const currentIdx = focusedPaneId ? paneIds.indexOf(focusedPaneId) : -1;
+          const prevIdx = currentIdx === -1 ? paneIds.length - 1 : (currentIdx - 1 + paneIds.length) % paneIds.length;
+          onFocusPane?.(paneIds[prevIdx]);
+          break;
+        }
+
         case 'jumpToUnread': {
           const notifs = state.notifications;
           const unread = notifs.find((n) => !n.read);

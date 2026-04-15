@@ -27,6 +27,8 @@ const ACTION_LABELS: Record<ShortcutAction, string> = {
   newSurface: 'New surface (tab)',
   nextSurface: 'Next surface',
   prevSurface: 'Previous surface',
+  nextPane: 'Next pane in workspace',
+  prevPane: 'Previous pane in workspace',
   jumpToUnread: 'Jump to unread',
   showNotifications: 'Show notifications',
   flashFocused: 'Flash focused pane',

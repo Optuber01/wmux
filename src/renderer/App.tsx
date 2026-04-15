@@ -93,6 +93,7 @@ export default function App() {
   } = useStore();
 
   const [focusedPaneId, setFocusedPaneId] = useState<PaneId | null>(null);
+  const lastFocusedPaneByWorkspaceRef = useRef<Record<string, PaneId>>({});
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [browserWidth, setBrowserWidth] = useState(420);
@@ -440,8 +441,19 @@ export default function App() {
   useEffect(() => {
     if (!activeWorkspace) return;
     const paneIds = getAllPaneIds(activeWorkspace.splitTree);
-    if (paneIds.length > 0 && (focusedPaneId === null || !paneIds.includes(focusedPaneId))) {
-      setFocusedPaneId(paneIds[0]);
+    if (paneIds.length === 0) {
+      setFocusedPaneId(null);
+      return;
+    }
+
+    const rememberedPaneId = lastFocusedPaneByWorkspaceRef.current[activeWorkspace.id];
+    const nextFocusedPaneId = rememberedPaneId && paneIds.includes(rememberedPaneId)
+      ? rememberedPaneId
+      : paneIds[0];
+
+    lastFocusedPaneByWorkspaceRef.current[activeWorkspace.id] = nextFocusedPaneId;
+    if (focusedPaneId !== nextFocusedPaneId) {
+      setFocusedPaneId(nextFocusedPaneId);
     }
   }, [activeWorkspace?.id, activeWorkspace?.splitTree]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -455,8 +467,11 @@ export default function App() {
   );
 
   const handlePaneFocus = useCallback((paneId: PaneId) => {
+    if (activeWorkspaceId) {
+      lastFocusedPaneByWorkspaceRef.current[activeWorkspaceId] = paneId;
+    }
     setFocusedPaneId(paneId);
-  }, []);
+  }, [activeWorkspaceId]);
 
   const handleSidebarWidthChange = useCallback((newWidth: number) => {
     setSidebarWidth(newWidth);
@@ -543,6 +558,7 @@ export default function App() {
       }
       const found = findPaneForSurface(ws.splitTree);
       if (found) {
+        lastFocusedPaneByWorkspaceRef.current[workspaceId] = found.paneId;
         setFocusedPaneId(found.paneId);
         selectSurface(workspaceId, found.paneId, found.index);
       }
@@ -568,7 +584,7 @@ export default function App() {
     if (!paneIds.includes(zoomedPaneId)) setZoomedPaneId(null);
   }, [zoomedPaneId, activeWorkspace]);
 
-  useKeyboardShortcuts(focusedPaneId, setSettingsOpen, handleToggleBrowser, handleToggleNotifPanel, setFocusedPaneId, handleToggleZoom);
+  useKeyboardShortcuts(focusedPaneId, setSettingsOpen, handleToggleBrowser, handleToggleNotifPanel, handlePaneFocus, handleToggleZoom);
 
   // Derive a title for the titlebar: active workspace title or blank
   const titlebarText = activeWorkspace?.title ?? '';
