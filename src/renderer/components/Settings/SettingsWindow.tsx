@@ -1,13 +1,11 @@
 import { useState } from 'react';
-import SidebarSettings from './SidebarSettings';
 import WorkspaceSettings from './WorkspaceSettings';
 import TerminalSettings from './TerminalSettings';
-import NotificationSettings from './NotificationSettings';
 import BrowserSettings from './BrowserSettings';
 import KeyboardSettings from './KeyboardSettings';
 import '../../styles/settings.css';
 
-const TABS = ['Sidebar', 'Workspace', 'Terminal', 'Notifications', 'Browser', 'Shortcuts'] as const;
+const TABS = ['Workspace', 'Terminal', 'Browser', 'Shortcuts'] as const;
 
 interface SettingsWindowProps {
   onClose: () => void;
@@ -43,10 +41,8 @@ export default function SettingsWindow({ onClose }: SettingsWindowProps) {
             ))}
           </div>
           <div className="settings-content">
-            {activeTab === 'Sidebar' && <SidebarSettings />}
             {activeTab === 'Workspace' && <WorkspaceSettings />}
             {activeTab === 'Terminal' && <TerminalSettings />}
-            {activeTab === 'Notifications' && <NotificationSettings />}
             {activeTab === 'Browser' && <BrowserSettings />}
             {activeTab === 'Shortcuts' && <KeyboardSettings />}
           </div>

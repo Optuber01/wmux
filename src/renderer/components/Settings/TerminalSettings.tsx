@@ -31,24 +31,6 @@ export default function TerminalSettings() {
       </div>
 
       <div className="settings-divider" />
-      <h3 className="settings-section-title">Theme</h3>
-
-      <div className="settings-row">
-        <label className="settings-label">Color theme</label>
-        <div className="settings-theme-row">
-          <select
-            className="settings-select"
-            value={terminalPrefs.theme}
-            onChange={(e) => setTerminalPrefs({ theme: e.target.value })}
-          >
-            <option value="Monokai">Monokai</option>
-          </select>
-          <button className="settings-btn settings-btn--secondary">Import .json</button>
-          <button className="settings-btn settings-btn--secondary">Import .itermcolors</button>
-        </div>
-      </div>
-
-      <div className="settings-divider" />
       <h3 className="settings-section-title">Cursor</h3>
 
       <div className="settings-row">

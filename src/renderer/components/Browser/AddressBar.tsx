@@ -11,6 +11,7 @@ interface AddressBarProps {
   onReload: () => void;
   onStop: () => void;
   onDevTools?: () => void;
+  devToolsVariant?: 'default' | 'compact' | 'hidden';
 }
 
 export default function AddressBar({
@@ -24,6 +25,7 @@ export default function AddressBar({
   onReload,
   onStop,
   onDevTools,
+  devToolsVariant = 'default',
 }: AddressBarProps) {
   const [editingUrl, setEditingUrl] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -89,14 +91,14 @@ export default function AddressBar({
       >
         {isLoading ? '\u2715' : '\u21BB'}
       </button>
-      {onDevTools && (
+      {onDevTools && devToolsVariant !== 'hidden' && (
         <button
-          className="browser-address-bar__btn"
+          className={`browser-address-bar__btn ${devToolsVariant === 'compact' ? 'browser-address-bar__btn--compact' : ''}`}
           onClick={onDevTools}
           title="Open DevTools for this page"
           aria-label="DevTools"
         >
-          &#9881;
+          {devToolsVariant === 'compact' ? '</>' : '⚙'}
         </button>
       )}
       <input

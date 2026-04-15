@@ -128,6 +128,7 @@ export default function BrowserPane({ initialUrl = 'https://github.com/amirlehma
         onReload={reload}
         onStop={stop}
         onDevTools={openDevTools}
+        devToolsVariant={browserPrefs.devToolsIcon}
       />
       {/* @ts-ignore — webview is an Electron-specific HTML element */}
       <webview

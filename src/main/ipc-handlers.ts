@@ -13,7 +13,7 @@ import { WindowManager } from './window-manager';
 import { CDPBridge } from './cdp-bridge';
 import { CDPProxy } from './cdp-proxy';
 import { AgentManager } from './agent-manager';
-import { saveNamedSession, loadNamedSession, listNamedSessions, deleteNamedSession, loadSession, getLastSessionName } from './session-persistence';
+import { saveNamedSession, loadNamedSession, listNamedSessions, deleteNamedSession, loadSession, clearAutoSession, getLastSessionName } from './session-persistence';
 import { getChangedFiles, getFileDiff } from './diff-provider';
 
 const ptyManager = new PtyManager();
@@ -181,6 +181,9 @@ export function registerIpcHandlers(windowManager: WindowManager, cdpProxyInstan
   });
   ipcMain.handle(IPC_CHANNELS.SESSION_LOAD_AUTO, () => {
     return loadSession();
+  });
+  ipcMain.handle(IPC_CHANNELS.SESSION_CLEAR_AUTO, () => {
+    return clearAutoSession();
   });
   ipcMain.handle(IPC_CHANNELS.SESSION_GET_LAST, () => {
     return getLastSessionName();

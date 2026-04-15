@@ -261,6 +261,7 @@ export const IPC_CHANNELS = {
   SESSION_LIST_NAMED: 'session:list-named',
   SESSION_DELETE_NAMED: 'session:delete-named',
   SESSION_LOAD_AUTO: 'session:load-auto',
+  SESSION_CLEAR_AUTO: 'session:clear-auto',
   SESSION_GET_LAST: 'session:get-last',
   // Diff viewer
   DIFF_GET_FILES: 'diff:get-files',

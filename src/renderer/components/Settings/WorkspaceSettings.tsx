@@ -5,6 +5,8 @@ import { ShellInfo } from '../../../shared/types';
 export default function WorkspaceSettings() {
   const { workspacePrefs, setWorkspacePrefs } = useStore();
   const [shells, setShells] = useState<ShellInfo[]>([]);
+  const [clearing, setClearing] = useState(false);
+  const [cleared, setCleared] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -18,35 +20,42 @@ export default function WorkspaceSettings() {
     return () => { mounted = false; };
   }, []);
 
+  const handleClearLaunchLayout = async () => {
+    setClearing(true);
+    setCleared(false);
+    try {
+      await window.wmux?.session?.clearAuto?.();
+      setCleared(true);
+    } finally {
+      setClearing(false);
+    }
+  };
+
   return (
     <div className="settings-section">
-      <h3 className="settings-section-title">Workspace Behaviour</h3>
+      <h3 className="settings-section-title">Startup</h3>
 
       <div className="settings-row">
-        <label className="settings-label">New workspace placement</label>
-        <select
-          className="settings-select"
-          value={workspacePrefs.newWorkspacePlacement}
-          onChange={(e) =>
-            setWorkspacePrefs({
-              newWorkspacePlacement: e.target.value as 'afterCurrent' | 'top' | 'end',
-            })
-          }
-        >
-          <option value="afterCurrent">After Current</option>
-          <option value="top">Top</option>
-          <option value="end">End</option>
-        </select>
-      </div>
-
-      <div className="settings-row">
-        <label className="settings-label">Auto-reorder on notification</label>
+        <label className="settings-label">Restore last autosaved layout on launch</label>
         <input
           type="checkbox"
           className="settings-toggle"
-          checked={workspacePrefs.autoReorderOnNotification}
-          onChange={(e) => setWorkspacePrefs({ autoReorderOnNotification: e.target.checked })}
+          checked={workspacePrefs.restoreSessionOnLaunch}
+          onChange={(e) => setWorkspacePrefs({ restoreSessionOnLaunch: e.target.checked })}
         />
+      </div>
+
+      <div className="settings-row settings-row--column">
+        <div className="settings-row-header">
+          <label className="settings-label">Reset saved launch layout</label>
+          <span className="settings-value">Clears the autosaved startup layout without deleting named sessions</span>
+        </div>
+        <div className="settings-actions-row">
+          <button className="settings-btn settings-btn--secondary" onClick={handleClearLaunchLayout} disabled={clearing}>
+            {clearing ? 'Clearing…' : 'Clear autosaved startup layout'}
+          </button>
+          {cleared && <span className="settings-value">Cleared. Restart wmux for a fresh launch layout.</span>}
+        </div>
       </div>
 
       <div className="settings-divider" />

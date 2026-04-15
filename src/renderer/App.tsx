@@ -157,30 +157,20 @@ export default function App() {
     setTutorialOpen(false);
   }, []);
 
-  // Initialize workspaces: prefer the last explicit saved session, then autosave, then default
+  // Initialize workspaces: restore the autosaved launch layout when enabled, else start fresh.
   useEffect(() => {
     (async () => {
       try {
-        const lastNamedSession = await window.wmux?.session?.getLast?.();
-        if (lastNamedSession) {
-          const session = await window.wmux?.session?.load(lastNamedSession);
-          if (session?.workspaces?.length) {
-            restoreWorkspaceSnapshot(session.workspaces, session.activeWorkspaceId, {
-              sidebarWidth: session.sidebarWidth,
-              browserWidth: session.browserWidth,
+        if (workspacePrefs.restoreSessionOnLaunch) {
+          const autoSession = await window.wmux?.session?.loadAuto?.();
+          const autoWindow = autoSession?.windows?.[0];
+          if (autoWindow?.workspaces?.length) {
+            restoreWorkspaceSnapshot(autoWindow.workspaces, autoWindow.activeWorkspaceId, {
+              sidebarWidth: autoWindow.sidebarWidth,
+              browserWidth: autoWindow.browserWidth,
             });
             return;
           }
-        }
-
-        const autoSession = await window.wmux?.session?.loadAuto?.();
-        const autoWindow = autoSession?.windows?.[0];
-        if (autoWindow?.workspaces?.length) {
-          restoreWorkspaceSnapshot(autoWindow.workspaces, autoWindow.activeWorkspaceId, {
-            sidebarWidth: autoWindow.sidebarWidth,
-            browserWidth: autoWindow.browserWidth,
-          });
-          return;
         }
       } catch {}
       // No saved session — create default workspace
@@ -193,7 +183,7 @@ export default function App() {
         });
       }
     })();
-  }, [createWorkspace, restoreWorkspaceSnapshot, workspacePrefs.defaultShell]);
+  }, [createWorkspace, restoreWorkspaceSnapshot, workspacePrefs.defaultShell, workspacePrefs.restoreSessionOnLaunch]);
 
   // Expose helpers for main process queries + pipe bridge
   useEffect(() => {

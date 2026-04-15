@@ -155,12 +155,14 @@ export interface WorkspacePrefs {
   newWorkspacePlacement: 'afterCurrent' | 'top' | 'end';
   autoReorderOnNotification: boolean;
   defaultShell: string;
+  restoreSessionOnLaunch: boolean;
 }
 
 export const DEFAULT_WORKSPACE_PREFS: WorkspacePrefs = {
   newWorkspacePlacement: 'afterCurrent',
   autoReorderOnNotification: false,
   defaultShell: '',
+  restoreSessionOnLaunch: true,
 };
 
 // ─── Terminal settings ────────────────────────────────────────────────────────

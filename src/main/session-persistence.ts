@@ -72,6 +72,15 @@ export function getSessionPath(): string {
   return SESSION_FILE;
 }
 
+export function clearAutoSession(): boolean {
+  try {
+    if (fs.existsSync(SESSION_FILE)) fs.unlinkSync(SESSION_FILE);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Returns true if the app version changed (or first launch). Clears all stale session data. */
 export function handleVersionChange(currentVersion: string): boolean {
   ensureDirectories();

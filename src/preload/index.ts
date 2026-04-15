@@ -106,6 +106,7 @@ contextBridge.exposeInMainWorld('wmux', {
     list: () => ipcRenderer.invoke(IPC_CHANNELS.SESSION_LIST_NAMED),
     delete: (name: string) => ipcRenderer.invoke(IPC_CHANNELS.SESSION_DELETE_NAMED, name),
     loadAuto: () => ipcRenderer.invoke(IPC_CHANNELS.SESSION_LOAD_AUTO),
+    clearAuto: () => ipcRenderer.invoke(IPC_CHANNELS.SESSION_CLEAR_AUTO),
     getLast: () => ipcRenderer.invoke(IPC_CHANNELS.SESSION_GET_LAST),
     onAutoSaveRequest: (callback: () => void) => {
       const handler = () => callback();

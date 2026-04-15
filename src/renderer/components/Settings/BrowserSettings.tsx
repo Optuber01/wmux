@@ -26,10 +26,10 @@ export default function BrowserSettings() {
       </div>
 
       <div className="settings-divider" />
-      <h3 className="settings-section-title">Developer Tools</h3>
+      <h3 className="settings-section-title">Toolbar</h3>
 
       <div className="settings-row">
-        <label className="settings-label">DevTools icon</label>
+        <label className="settings-label">DevTools button</label>
         <select
           className="settings-select"
           value={browserPrefs.devToolsIcon}
