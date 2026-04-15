@@ -119,6 +119,41 @@ export function updateRatio(
   return { ...tree, children: [newLeft, newRight] };
 }
 
+export function nudgePaneSize(
+  tree: SplitNode,
+  paneId: PaneId,
+  axis: 'horizontal' | 'vertical',
+  delta: number,
+): SplitNode {
+  if (tree.type === 'leaf') return tree;
+
+  const [left, right] = tree.children;
+  const inLeft = branchContainsPaneId(left, paneId);
+  const inRight = branchContainsPaneId(right, paneId);
+
+  if (!inLeft && !inRight) return tree;
+
+  let nextRatio = tree.ratio;
+  if (tree.direction === axis) {
+    nextRatio = clampRatio(tree.ratio + (inLeft ? delta : -delta));
+  }
+
+  const newLeft = nudgePaneSize(left, paneId, axis, delta);
+  const newRight = nudgePaneSize(right, paneId, axis, delta);
+
+  if (nextRatio === tree.ratio && newLeft === left && newRight === right) return tree;
+  return { ...tree, ratio: nextRatio, children: [newLeft, newRight] };
+}
+
+export function balanceSplitTree(tree: SplitNode): SplitNode {
+  if (tree.type === 'leaf') return tree;
+  return {
+    ...tree,
+    ratio: 0.5,
+    children: [balanceSplitTree(tree.children[0]), balanceSplitTree(tree.children[1])],
+  };
+}
+
 // ─── getAllPaneIds ────────────────────────────────────────────────────────────
 
 export function getAllPaneIds(tree: SplitNode): PaneId[] {

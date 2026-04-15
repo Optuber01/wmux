@@ -149,7 +149,7 @@ export function initPipeBridge(): void {
 
   // ─── Surface ────────────────────────────────────────────────────────────────
 
-  w.__wmux_createSurface = (params?: { type?: string; paneId?: string; workspaceId?: string }) => {
+  w.__wmux_createSurface = (params?: { type?: string; paneId?: string; workspaceId?: string; shell?: string }) => {
     const store = useStore.getState();
     const wsId = (params?.workspaceId || store.activeWorkspaceId) as WorkspaceId;
     if (!wsId) return null;
@@ -164,7 +164,7 @@ export function initPipeBridge(): void {
     if (!paneId) return null;
 
     const type = (params?.type || 'terminal') as SurfaceType;
-    const surfaceId = store.addSurface(wsId, paneId, type);
+    const surfaceId = store.addSurface(wsId, paneId, type, { shell: params?.shell });
     return { surfaceId, paneId };
   };
 

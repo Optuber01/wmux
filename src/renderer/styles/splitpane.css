@@ -115,6 +115,12 @@
 .surface-tab:hover .surface-tab__close,
 .surface-tab--active .surface-tab__close { display: flex; }
 .surface-tab__close:hover { background: rgba(255,255,255,0.15); color: #fff; }
+.surface-tab-bar__new-group {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
 .surface-tab-bar__new-btn {
   display: flex;
   align-items: center;
@@ -160,6 +166,43 @@
   transition: color 0.1s ease, background 0.1s ease;
 }
 .surface-tab-bar__close-pane-btn:hover { color: #ff6b6b; background: rgba(255,100,100,0.12); }
+.surface-tab-bar__shell-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 240px;
+  padding: 6px;
+  background: #181818;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+  z-index: 40;
+}
+.surface-tab-bar__shell-item {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: rgba(255,255,255,0.82);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.surface-tab-bar__shell-item:hover {
+  background: rgba(255,255,255,0.08);
+}
+.surface-tab-bar__shell-item-meta {
+  color: rgba(255,255,255,0.45);
+  font-size: 11px;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 .surface-tab--agent .surface-tab__icon {
   color: #0091FF;

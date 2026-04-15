@@ -314,7 +314,7 @@ export function useKeyboardShortcuts(
 
         case 'newSurface': {
           if (!activeWorkspaceId || !focusedPaneId) break;
-          addSurface(activeWorkspaceId, focusedPaneId, 'terminal');
+          addSurface(activeWorkspaceId, focusedPaneId, 'terminal', { shell: state.workspacePrefs.defaultShell || undefined });
           break;
         }
 

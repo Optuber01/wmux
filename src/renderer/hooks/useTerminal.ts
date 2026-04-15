@@ -7,7 +7,7 @@ import { SearchAddon } from '@xterm/addon-search';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { ImageAddon } from '@xterm/addon-image';
 import { useStore } from '../store';
-import { SplitNode } from '../../shared/types';
+import { SplitNode, SurfaceId } from '../../shared/types';
 import '@xterm/xterm/css/xterm.css';
 
 declare global {
@@ -43,6 +43,15 @@ function getBrowserSurfaceIdForSurface(surfaceId?: string): string | null {
   return workspace ? `browser-${workspace.id}` : null;
 }
 
+function linkBrowserToSurface(surfaceId?: string): void {
+  if (!surfaceId) return;
+  const { workspaces, updateWorkspaceMetadata } = useStore.getState();
+  const workspace = workspaces.find((ws) => treeHasSurface(ws.splitTree, surfaceId));
+  if (!workspace) return;
+  if (workspace.browserLinkedSurfaceId === surfaceId) return;
+  updateWorkspaceMetadata(workspace.id, { browserLinkedSurfaceId: surfaceId as SurfaceId, browserOpen: true });
+}
+
 export function useTerminal({ surfaceId, shell, cwd, visible = true }: UseTerminalOptions = {}): UseTerminalResult {
   const terminalRef = useRef<HTMLDivElement | null>(null);
   const xtermRef = useRef<Terminal | null>(null);
@@ -50,6 +59,13 @@ export function useTerminal({ surfaceId, shell, cwd, visible = true }: UseTermin
   const searchAddonRef = useRef<SearchAddon | null>(null);
   const ptyIdRef = useRef<string | null>(null);
   const cleanupFnsRef = useRef<Array<() => void>>([]);
+  const terminalPrefs = useStore((state) => state.terminalPrefs);
+  const browserPrefs = useStore((state) => state.browserPrefs);
+  const browserPrefsRef = useRef(browserPrefs);
+
+  useEffect(() => {
+    browserPrefsRef.current = browserPrefs;
+  }, [browserPrefs]);
 
   const fit = () => {
     if (fitAddonRef.current) {
@@ -73,13 +89,13 @@ export function useTerminal({ surfaceId, shell, cwd, visible = true }: UseTermin
         selectionBackground: '#57584f',
         selectionForeground: '#fdfff1',
       },
-      fontFamily: "'Cascadia Mono', 'Consolas', monospace",
-      fontSize: 13,
-      cursorBlink: true,
-      cursorStyle: 'block',
+      fontFamily: terminalPrefs.fontFamily,
+      fontSize: terminalPrefs.fontSize,
+      cursorBlink: terminalPrefs.cursorBlink,
+      cursorStyle: terminalPrefs.cursorStyle,
       allowTransparency: false,
       allowProposedApi: true,
-      scrollback: 10000,
+      scrollback: terminalPrefs.scrollbackLines,
     });
 
     xtermRef.current = terminal;
@@ -87,19 +103,16 @@ export function useTerminal({ surfaceId, shell, cwd, visible = true }: UseTermin
     // Create and load addons
     const fitAddon = new FitAddon();
     const webLinksAddon = new WebLinksAddon((_event, uri) => {
-      // Intercept localhost URLs → open in the same workspace's browser panel
-      try {
-        const url = new URL(uri);
-        if (url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname === '0.0.0.0') {
-          const browserSurfaceId = getBrowserSurfaceIdForSurface(surfaceId);
-          if (browserSurfaceId) {
-            window.wmux?.browser?.navigate?.(browserSurfaceId, uri);
-            return;
-          }
-        }
-      } catch {}
-      // Non-localhost URLs → open in system browser
-      window.wmux?.system?.openExternal?.(uri);
+      const browserSurfaceId = getBrowserSurfaceIdForSurface(surfaceId);
+      const prefs = browserPrefsRef.current;
+      linkBrowserToSurface(surfaceId);
+
+      if (prefs.navigationTarget !== 'defaultBrowser' && browserSurfaceId) {
+        window.wmux?.browser?.navigate?.(browserSurfaceId, uri);
+      }
+      if (prefs.navigationTarget !== 'embedded') {
+        window.wmux?.system?.openExternal?.(uri);
+      }
     });
     const searchAddon = new SearchAddon();
     const unicode11Addon = new Unicode11Addon();
@@ -246,10 +259,7 @@ export function useTerminal({ surfaceId, shell, cwd, visible = true }: UseTermin
     });
 
     // Connect to PTY — either attach to existing (agent-spawned) or create new
-    let ptyId: string | null = null;
-
     const attachToPty = (id: string) => {
-      ptyId = id;
       ptyIdRef.current = id;
 
       // Wire PTY data → xterm
@@ -337,6 +347,16 @@ export function useTerminal({ surfaceId, shell, cwd, visible = true }: UseTermin
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (!xtermRef.current) return;
+    xtermRef.current.options.fontFamily = terminalPrefs.fontFamily;
+    xtermRef.current.options.fontSize = terminalPrefs.fontSize;
+    xtermRef.current.options.cursorStyle = terminalPrefs.cursorStyle;
+    xtermRef.current.options.cursorBlink = terminalPrefs.cursorBlink;
+    xtermRef.current.options.scrollback = terminalPrefs.scrollbackLines;
+    fit();
+  }, [terminalPrefs, visible]);
 
   // Refit terminal when it becomes visible again (tab/workspace switch)
   useEffect(() => {

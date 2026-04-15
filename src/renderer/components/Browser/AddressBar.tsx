@@ -11,6 +11,9 @@ interface AddressBarProps {
   onReload: () => void;
   onStop: () => void;
   onDevTools?: () => void;
+  onOpenExternal?: () => void;
+  linkedTerminalLabel?: string;
+  modeLabel?: string;
 }
 
 export default function AddressBar({
@@ -24,6 +27,9 @@ export default function AddressBar({
   onReload,
   onStop,
   onDevTools,
+  onOpenExternal,
+  linkedTerminalLabel,
+  modeLabel,
 }: AddressBarProps) {
   const [editingUrl, setEditingUrl] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -100,6 +106,18 @@ export default function AddressBar({
           &#9881;
         </button>
       )}
+      <div className="browser-address-bar__meta">
+        {linkedTerminalLabel && (
+          <span className="browser-address-bar__badge" title={`Linked terminal: ${linkedTerminalLabel}`}>
+            ↔ {linkedTerminalLabel}
+          </span>
+        )}
+        {modeLabel && (
+          <span className="browser-address-bar__badge browser-address-bar__badge--mode" title={`Browser mode: ${modeLabel}`}>
+            {modeLabel}
+          </span>
+        )}
+      </div>
       <input
         ref={inputRef}
         className="browser-address-bar__url"
@@ -113,6 +131,16 @@ export default function AddressBar({
         autoCorrect="off"
         autoCapitalize="off"
       />
+      {onOpenExternal && (
+        <button
+          className="browser-address-bar__btn"
+          onClick={onOpenExternal}
+          title="Open in default browser"
+          aria-label="Open in default browser"
+        >
+          ↗
+        </button>
+      )}
     </div>
   );
 }

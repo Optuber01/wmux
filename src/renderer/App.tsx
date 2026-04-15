@@ -82,6 +82,8 @@ export default function App() {
     updateSplitTree,
     sidebarVisible,
     shortcuts,
+    workspacePrefs,
+    browserPrefs,
     notifications,
     markRead,
     markAllRead,
@@ -186,12 +188,13 @@ export default function App() {
       if (useStore.getState().workspaces.length === 0) {
         createWorkspace({
           title: 'Session 1',
+          shell: workspacePrefs.defaultShell,
           splitTree: buildDefaultSplitTree(),
           browserOpen: true,
         });
       }
     })();
-  }, [createWorkspace, restoreWorkspaceSnapshot]);
+  }, [createWorkspace, restoreWorkspaceSnapshot, workspacePrefs.defaultShell]);
 
   // Expose helpers for main process queries + pipe bridge
   useEffect(() => {
@@ -428,6 +431,7 @@ export default function App() {
             splitTree: ws.splitTree,
             browserUrl: ws.browserUrl,
             browserOpen: ws.browserOpen,
+            browserLinkedSurfaceId: ws.browserLinkedSurfaceId,
           })),
         }],
       };
@@ -453,6 +457,15 @@ export default function App() {
     }
   }, [activeWorkspace?.id, activeWorkspace?.splitTree]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(() => {
+    if (!browserPrefs.followTerminalFocus || !activeWorkspace || !focusedPaneId) return;
+    const leaf = findLeaf(activeWorkspace.splitTree, focusedPaneId);
+    const linkedSurface = leaf?.surfaces?.[leaf.activeSurfaceIndex ?? 0];
+    if (!linkedSurface || linkedSurface.type !== 'terminal') return;
+    if (activeWorkspace.browserLinkedSurfaceId === linkedSurface.id) return;
+    updateWorkspaceMetadata(activeWorkspace.id, { browserLinkedSurfaceId: linkedSurface.id });
+  }, [activeWorkspace, browserPrefs.followTerminalFocus, focusedPaneId, updateWorkspaceMetadata]);
+
   const handleRatioChange = useCallback(
     (leftPaneId: PaneId, rightPaneId: PaneId, ratio: number) => {
       if (!activeWorkspace) return;
@@ -474,11 +487,12 @@ export default function App() {
     const wsCount = useStore.getState().workspaces.length;
     const newId = createWorkspace({
       title: `Session ${wsCount + 1}`,
+      shell: workspacePrefs.defaultShell,
       splitTree: buildDefaultSplitTree(),
       browserOpen: true,
     });
     selectWorkspace(newId);
-  }, [createWorkspace, selectWorkspace]);
+  }, [createWorkspace, selectWorkspace, workspacePrefs.defaultShell]);
 
   const handleSaveSession = useCallback(async (name: string) => {
     const state = useStore.getState();
@@ -496,6 +510,7 @@ export default function App() {
         splitTree: ws.splitTree,
         browserUrl: ws.browserUrl,
         browserOpen: ws.browserOpen,
+        browserLinkedSurfaceId: ws.browserLinkedSurfaceId,
       })),
       sidebarWidth,
       browserWidth,

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { SurfaceRef, SurfaceId, PaneId, WorkspaceId } from '../../../shared/types';
+import { SurfaceRef, SurfaceId, PaneId, WorkspaceId, ShellInfo } from '../../../shared/types';
 import { useStore } from '../../store';
 
 interface SurfaceTabBarProps {
@@ -9,10 +9,13 @@ interface SurfaceTabBarProps {
   activeSurfaceIndex: number;
   onSelect: (index: number) => void;
   onClose: (surfaceId: SurfaceId) => void;
-  onNew: () => void;
+  onNew: (shell?: string) => void;
   onClosePane?: () => void;
   onSplitRight?: () => void;
   onSplitDown?: () => void;
+  onResizeWidth?: (direction: 'grow' | 'shrink') => void;
+  onResizeHeight?: (direction: 'grow' | 'shrink') => void;
+  onBalanceLayout?: () => void;
   onDropSurface?: (sourcePaneId: PaneId, surfaceId: SurfaceId, targetPaneId: PaneId) => void;
   onReorderSurface?: (surfaceId: SurfaceId, newIndex: number) => void;
   isDragActive?: boolean;
@@ -57,14 +60,21 @@ export default function SurfaceTabBar({
   onReorderSurface,
   isDragActive,
   isFocused,
+  onResizeWidth,
+  onResizeHeight,
+  onBalanceLayout,
 }: SurfaceTabBarProps) {
   const [draggingSurfaceId, setDraggingSurfaceId] = useState<SurfaceId | null>(null);
   const [insertIndex, setInsertIndex] = useState<number | null>(null);
   const [renamingId, setRenamingId] = useState<SurfaceId | null>(null);
   const [renameValue, setRenameValue] = useState('');
+  const [shellMenuOpen, setShellMenuOpen] = useState(false);
+  const [availableShells, setAvailableShells] = useState<ShellInfo[]>([]);
+  const shellMenuRef = useRef<HTMLDivElement>(null);
   const renameInputRef = useRef<HTMLInputElement>(null);
   const agentMeta = useStore((state) => state.agentMeta);
   const renameSurface = useStore((state) => state.renameSurface);
+  const workspacePrefs = useStore((state) => state.workspacePrefs);
   const getAgentMeta = (surfaceId: string) => agentMeta.get(surfaceId as any);
 
   // Start rename for the active surface
@@ -105,6 +115,34 @@ export default function SurfaceTabBar({
       renameInputRef.current?.select();
     }
   }, [renamingId]);
+
+  useEffect(() => {
+    let mounted = true;
+    window.wmux?.system?.getShells?.().then((shells: ShellInfo[]) => {
+      if (!mounted) return;
+      setAvailableShells(shells || []);
+    }).catch(() => {
+      if (!mounted) return;
+      setAvailableShells([]);
+    });
+    return () => { mounted = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!shellMenuOpen) return;
+    const handleClickOutside = (event: MouseEvent) => {
+      if (shellMenuRef.current && !shellMenuRef.current.contains(event.target as Node)) {
+        setShellMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [shellMenuOpen]);
+
+  const openNewTerminal = useCallback((shell?: string) => {
+    onNew(shell || workspacePrefs.defaultShell || undefined);
+    setShellMenuOpen(false);
+  }, [onNew, workspacePrefs.defaultShell]);
 
   // Always show tab bar (even for 1 surface — like browser tabs)
   return (
@@ -222,14 +260,97 @@ export default function SurfaceTabBar({
         })}
       </div>
 
-      <button
-        className="surface-tab-bar__new-btn"
-        onClick={onNew}
-        tabIndex={-1}
-        title="New tab (Ctrl+T)"
-      >
-        +
-      </button>
+      <div className="surface-tab-bar__new-group" ref={shellMenuRef}>
+        <button
+          className="surface-tab-bar__new-btn"
+          onClick={() => openNewTerminal()}
+          tabIndex={-1}
+          title="New terminal tab (Ctrl+T)"
+        >
+          +
+        </button>
+        <button
+          className="surface-tab-bar__split-btn"
+          onClick={() => setShellMenuOpen((open) => !open)}
+          tabIndex={-1}
+          title="Choose shell for new terminal"
+        >
+          ▾
+        </button>
+        {shellMenuOpen && (
+          <div className="surface-tab-bar__shell-menu">
+            <button
+              className="surface-tab-bar__shell-item"
+              onClick={() => openNewTerminal()}
+              type="button"
+            >
+              <span>Default terminal</span>
+              <span className="surface-tab-bar__shell-item-meta">{workspacePrefs.defaultShell || 'System default'}</span>
+            </button>
+            {availableShells.map((shell) => (
+              <button
+                key={`${shell.name}-${shell.command}`}
+                className="surface-tab-bar__shell-item"
+                onClick={() => openNewTerminal(shell.command)}
+                type="button"
+              >
+                <span>{shell.name}</span>
+                <span className="surface-tab-bar__shell-item-meta">{shell.command}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      {onResizeWidth && (
+        <button
+          className="surface-tab-bar__split-btn"
+          onClick={() => onResizeWidth('shrink')}
+          tabIndex={-1}
+          title="Make pane narrower"
+        >
+          ⇤
+        </button>
+      )}
+      {onResizeWidth && (
+        <button
+          className="surface-tab-bar__split-btn"
+          onClick={() => onResizeWidth('grow')}
+          tabIndex={-1}
+          title="Make pane wider"
+        >
+          ⇥
+        </button>
+      )}
+      {onResizeHeight && (
+        <button
+          className="surface-tab-bar__split-btn"
+          onClick={() => onResizeHeight('shrink')}
+          tabIndex={-1}
+          title="Make pane shorter"
+        >
+          ↥
+        </button>
+      )}
+      {onResizeHeight && (
+        <button
+          className="surface-tab-bar__split-btn"
+          onClick={() => onResizeHeight('grow')}
+          tabIndex={-1}
+          title="Make pane taller"
+        >
+          ↧
+        </button>
+      )}
+      {onBalanceLayout && (
+        <button
+          className="surface-tab-bar__split-btn"
+          onClick={onBalanceLayout}
+          tabIndex={-1}
+          title="Balance layout"
+        >
+          ⊞
+        </button>
+      )}
       {onSplitRight && (
         <button
           className="surface-tab-bar__split-btn"

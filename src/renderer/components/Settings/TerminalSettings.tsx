@@ -77,6 +77,22 @@ export default function TerminalSettings() {
       </div>
 
       <div className="settings-divider" />
+      <h3 className="settings-section-title">Layout</h3>
+
+      <div className="settings-row">
+        <label className="settings-label">Pane resize step</label>
+        <input
+          type="number"
+          className="settings-input settings-input--narrow"
+          value={terminalPrefs.paneResizeStep}
+          min={0.02}
+          max={0.25}
+          step={0.01}
+          onChange={(e) => setTerminalPrefs({ paneResizeStep: Number(e.target.value) })}
+        />
+      </div>
+
+      <div className="settings-divider" />
       <h3 className="settings-section-title">Scrollback</h3>
 
       <div className="settings-row">

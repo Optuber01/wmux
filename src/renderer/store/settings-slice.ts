@@ -1,5 +1,36 @@
 import { StateCreator } from 'zustand';
 
+const SETTINGS_STORAGE_KEY = 'wmux-settings-v1';
+
+interface PersistedSettings {
+  shortcuts?: Record<ShortcutAction, ShortcutBinding>;
+  sidebarVisible?: boolean;
+  sidebarPrefs?: SidebarPrefs;
+  workspacePrefs?: WorkspacePrefs;
+  terminalPrefs?: TerminalPrefs;
+  notificationPrefs?: NotificationPrefs;
+  browserPrefs?: BrowserPrefs;
+}
+
+function loadPersistedSettings(): PersistedSettings {
+  if (typeof window === 'undefined' || !window.localStorage) return {};
+  try {
+    const raw = window.localStorage.getItem(SETTINGS_STORAGE_KEY);
+    return raw ? JSON.parse(raw) as PersistedSettings : {};
+  } catch {
+    return {};
+  }
+}
+
+function savePersistedSettings(state: PersistedSettings): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // Ignore persistence failures (private mode/quota)
+  }
+}
+
 // ─── Types ───────────────────────────────────────────────────────────────────
 
 export interface ShortcutBinding {
@@ -141,6 +172,7 @@ export interface TerminalPrefs {
   cursorStyle: 'block' | 'underline' | 'bar';
   cursorBlink: boolean;
   scrollbackLines: number;
+  paneResizeStep: number;
 }
 
 export const DEFAULT_TERMINAL_PREFS: TerminalPrefs = {
@@ -150,6 +182,7 @@ export const DEFAULT_TERMINAL_PREFS: TerminalPrefs = {
   cursorStyle: 'block',
   cursorBlink: true,
   scrollbackLines: 5000,
+  paneResizeStep: 0.08,
 };
 
 // ─── Notification settings ────────────────────────────────────────────────────
@@ -175,11 +208,15 @@ export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
 export interface BrowserPrefs {
   searchEngine: 'google' | 'duckduckgo' | 'bing' | 'brave';
   devToolsIcon: 'default' | 'compact' | 'hidden';
+  navigationTarget: 'embedded' | 'defaultBrowser' | 'both';
+  followTerminalFocus: boolean;
 }
 
 export const DEFAULT_BROWSER_PREFS: BrowserPrefs = {
   searchEngine: 'google',
   devToolsIcon: 'default',
+  navigationTarget: 'embedded',
+  followTerminalFocus: true,
 };
 
 // ─── Slice interface ──────────────────────────────────────────────────────────
@@ -205,46 +242,93 @@ export interface SettingsSlice {
 
 // ─── Slice creator ────────────────────────────────────────────────────────────
 
-export const createSettingsSlice: StateCreator<SettingsSlice> = (set) => ({
-  shortcuts: { ...DEFAULT_SHORTCUTS },
-  sidebarVisible: true,
-  sidebarPrefs: { ...DEFAULT_SIDEBAR_PREFS },
-  workspacePrefs: { ...DEFAULT_WORKSPACE_PREFS },
-  terminalPrefs: { ...DEFAULT_TERMINAL_PREFS },
-  notificationPrefs: { ...DEFAULT_NOTIFICATION_PREFS },
-  browserPrefs: { ...DEFAULT_BROWSER_PREFS },
+export const createSettingsSlice: StateCreator<SettingsSlice> = (set) => {
+  const persisted = loadPersistedSettings();
 
-  setShortcut(action: ShortcutAction, binding: ShortcutBinding): void {
-    set((state) => ({
-      shortcuts: { ...state.shortcuts, [action]: binding },
-    }));
-  },
+  const persistState = (partial: PersistedSettings): void => {
+    const next: PersistedSettings = {
+      shortcuts: partial.shortcuts,
+      sidebarVisible: partial.sidebarVisible,
+      sidebarPrefs: partial.sidebarPrefs,
+      workspacePrefs: partial.workspacePrefs,
+      terminalPrefs: partial.terminalPrefs,
+      notificationPrefs: partial.notificationPrefs,
+      browserPrefs: partial.browserPrefs,
+    };
+    savePersistedSettings(next);
+  };
 
-  resetShortcuts(): void {
-    set({ shortcuts: { ...DEFAULT_SHORTCUTS } });
-  },
+  return ({
+    shortcuts: { ...DEFAULT_SHORTCUTS, ...(persisted.shortcuts || {}) },
+    sidebarVisible: persisted.sidebarVisible ?? true,
+    sidebarPrefs: { ...DEFAULT_SIDEBAR_PREFS, ...(persisted.sidebarPrefs || {}) },
+    workspacePrefs: { ...DEFAULT_WORKSPACE_PREFS, ...(persisted.workspacePrefs || {}) },
+    terminalPrefs: { ...DEFAULT_TERMINAL_PREFS, ...(persisted.terminalPrefs || {}) },
+    notificationPrefs: { ...DEFAULT_NOTIFICATION_PREFS, ...(persisted.notificationPrefs || {}) },
+    browserPrefs: { ...DEFAULT_BROWSER_PREFS, ...(persisted.browserPrefs || {}) },
 
-  toggleSidebar(): void {
-    set((state) => ({ sidebarVisible: !state.sidebarVisible }));
-  },
+    setShortcut(action: ShortcutAction, binding: ShortcutBinding): void {
+      set((state) => {
+        const next = { ...state.shortcuts, [action]: binding };
+        persistState({ ...state, shortcuts: next });
+        return { shortcuts: next };
+      });
+    },
 
-  setSidebarPrefs(prefs: Partial<SidebarPrefs>): void {
-    set((state) => ({ sidebarPrefs: { ...state.sidebarPrefs, ...prefs } }));
-  },
+    resetShortcuts(): void {
+      set((state) => {
+        const next = { ...DEFAULT_SHORTCUTS };
+        persistState({ ...state, shortcuts: next });
+        return { shortcuts: next };
+      });
+    },
 
-  setWorkspacePrefs(prefs: Partial<WorkspacePrefs>): void {
-    set((state) => ({ workspacePrefs: { ...state.workspacePrefs, ...prefs } }));
-  },
+    toggleSidebar(): void {
+      set((state) => {
+        const next = !state.sidebarVisible;
+        persistState({ ...state, sidebarVisible: next });
+        return { sidebarVisible: next };
+      });
+    },
 
-  setTerminalPrefs(prefs: Partial<TerminalPrefs>): void {
-    set((state) => ({ terminalPrefs: { ...state.terminalPrefs, ...prefs } }));
-  },
+    setSidebarPrefs(prefs: Partial<SidebarPrefs>): void {
+      set((state) => {
+        const next = { ...state.sidebarPrefs, ...prefs };
+        persistState({ ...state, sidebarPrefs: next });
+        return { sidebarPrefs: next };
+      });
+    },
 
-  setNotificationPrefs(prefs: Partial<NotificationPrefs>): void {
-    set((state) => ({ notificationPrefs: { ...state.notificationPrefs, ...prefs } }));
-  },
+    setWorkspacePrefs(prefs: Partial<WorkspacePrefs>): void {
+      set((state) => {
+        const next = { ...state.workspacePrefs, ...prefs };
+        persistState({ ...state, workspacePrefs: next });
+        return { workspacePrefs: next };
+      });
+    },
 
-  setBrowserPrefs(prefs: Partial<BrowserPrefs>): void {
-    set((state) => ({ browserPrefs: { ...state.browserPrefs, ...prefs } }));
-  },
-});
+    setTerminalPrefs(prefs: Partial<TerminalPrefs>): void {
+      set((state) => {
+        const next = { ...state.terminalPrefs, ...prefs };
+        persistState({ ...state, terminalPrefs: next });
+        return { terminalPrefs: next };
+      });
+    },
+
+    setNotificationPrefs(prefs: Partial<NotificationPrefs>): void {
+      set((state) => {
+        const next = { ...state.notificationPrefs, ...prefs };
+        persistState({ ...state, notificationPrefs: next });
+        return { notificationPrefs: next };
+      });
+    },
+
+    setBrowserPrefs(prefs: Partial<BrowserPrefs>): void {
+      set((state) => {
+        const next = { ...state.browserPrefs, ...prefs };
+        persistState({ ...state, browserPrefs: next });
+        return { browserPrefs: next };
+      });
+    },
+  });
+};

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { PaneId, SplitNode, SurfaceId, WorkspaceId } from '../../../shared/types';
-import { removeLeaf, splitNode } from '../../store/split-utils';
+import { balanceSplitTree, nudgePaneSize, removeLeaf, splitNode } from '../../store/split-utils';
 import TerminalPane from '../Terminal/TerminalPane';
 import BrowserPane from '../Browser/BrowserPane';
 import MarkdownPane from '../Markdown/MarkdownPane';
@@ -32,6 +32,7 @@ export default function PaneWrapper({ leaf, workspaceId, isFocused }: PaneWrappe
   const splitAndMoveSurface = useStore((s) => s.splitAndMoveSurface);
   const reorderSurface = useStore((s) => s.reorderSurface);
   const shortcuts = useStore((s) => s.shortcuts);
+  const terminalPrefs = useStore((s) => s.terminalPrefs);
   const workspace = useStore((s) => s.workspaces.find(w => w.id === workspaceId));
 
   const surfaceIds = useMemo(() => surfaces.map((s) => s.id), [surfaces]);
@@ -168,7 +169,7 @@ export default function PaneWrapper({ leaf, workspaceId, isFocused }: PaneWrappe
           {surface.type === 'terminal' && (
             <TerminalPane
               surfaceId={surface.id}
-              shell={workspace?.shell}
+              shell={surface.shell || workspace?.shell}
               cwd={workspace?.cwd}
               focused={isFocused && isActive}
               visible={isVisible}
@@ -184,8 +185,8 @@ export default function PaneWrapper({ leaf, workspaceId, isFocused }: PaneWrappe
       );
     });
 
-  const handleNewSurface = () => {
-    addSurface(workspaceId, paneId, 'terminal');
+  const handleNewSurface = (shell?: string) => {
+    addSurface(workspaceId, paneId, 'terminal', { shell });
   };
 
   const handleSelectSurface = (index: number) => {
@@ -273,6 +274,29 @@ export default function PaneWrapper({ leaf, workspaceId, isFocused }: PaneWrappe
     e.dataTransfer.dropEffect = 'move';
   };
 
+  const handleResizeWidth = (direction: 'grow' | 'shrink') => {
+    const { workspaces, updateSplitTree } = useStore.getState();
+    const ws = workspaces.find((w) => w.id === workspaceId);
+    if (!ws) return;
+    const delta = direction === 'grow' ? terminalPrefs.paneResizeStep : -terminalPrefs.paneResizeStep;
+    updateSplitTree(workspaceId, nudgePaneSize(ws.splitTree, paneId, 'horizontal', delta));
+  };
+
+  const handleResizeHeight = (direction: 'grow' | 'shrink') => {
+    const { workspaces, updateSplitTree } = useStore.getState();
+    const ws = workspaces.find((w) => w.id === workspaceId);
+    if (!ws) return;
+    const delta = direction === 'grow' ? terminalPrefs.paneResizeStep : -terminalPrefs.paneResizeStep;
+    updateSplitTree(workspaceId, nudgePaneSize(ws.splitTree, paneId, 'vertical', delta));
+  };
+
+  const handleBalanceLayout = () => {
+    const { workspaces, updateSplitTree } = useStore.getState();
+    const ws = workspaces.find((w) => w.id === workspaceId);
+    if (!ws) return;
+    updateSplitTree(workspaceId, balanceSplitTree(ws.splitTree));
+  };
+
   const handleReorderSurface = (surfaceId: SurfaceId, newIndex: number) => {
     reorderSurface(workspaceId, paneId, surfaceId, newIndex);
   };
@@ -290,6 +314,9 @@ export default function PaneWrapper({ leaf, workspaceId, isFocused }: PaneWrappe
         onClosePane={handleClosePane}
         onSplitRight={handleSplitRight}
         onSplitDown={handleSplitDown}
+        onResizeWidth={handleResizeWidth}
+        onResizeHeight={handleResizeHeight}
+        onBalanceLayout={handleBalanceLayout}
         onDropSurface={handleDropSurface}
         onReorderSurface={handleReorderSurface}
         isDragActive={dragActive}
