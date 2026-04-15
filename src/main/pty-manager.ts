@@ -1,6 +1,7 @@
 import * as pty from 'node-pty';
 import * as path from 'path';
 import * as fs from 'fs';
+import * as os from 'os';
 import { execFileSync } from 'child_process';
 import { v4 as uuidv4 } from 'uuid';
 import { SurfaceId } from '../shared/types';
@@ -85,6 +86,49 @@ function getShellType(shell: string): 'powershell' | 'cmd' | 'wsl' | 'unknown' {
   return 'unknown';
 }
 
+function getPiSessionsRoot(): string {
+  return path.join(os.homedir(), '.pi', 'agent', 'sessions');
+}
+
+function encodePiSessionBucket(cwd: string): string {
+  return `--${cwd.replace(/^[/\\]/, '').replace(/[/\\:]/g, '-')}--`;
+}
+
+function syncProjectPiSessions(workspaceId?: string, cwd?: string): void {
+  if (!workspaceId || !cwd) return;
+  const sessionsRoot = getPiSessionsRoot();
+  if (!fs.existsSync(sessionsRoot)) return;
+
+  const workspaceDir = path.join(sessionsRoot, `--wmux-workspace-${workspaceId}--`);
+  fs.mkdirSync(workspaceDir, { recursive: true });
+
+  const sourceBucket = encodePiSessionBucket(cwd);
+  const sourcePrefix = sourceBucket.slice(0, -2).toLowerCase();
+
+  for (const entry of fs.readdirSync(sessionsRoot, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const name = entry.name;
+    const lowerName = name.toLowerCase();
+    if (lowerName.startsWith('--wmux-workspace-')) continue;
+    const matchesProject = lowerName === sourceBucket.toLowerCase() || lowerName.startsWith(`${sourcePrefix}-`);
+    if (!matchesProject) continue;
+
+    const sourceDir = path.join(sessionsRoot, name);
+    for (const file of fs.readdirSync(sourceDir)) {
+      if (!file.endsWith('.jsonl')) continue;
+      const sourceFile = path.join(sourceDir, file);
+      const targetFile = path.join(workspaceDir, file);
+      if (!fs.existsSync(targetFile)) {
+        try {
+          fs.copyFileSync(sourceFile, targetFile);
+        } catch {
+          // Ignore sync failures; terminal still opens normally
+        }
+      }
+    }
+  }
+}
+
 interface PtyEntry {
   pty: pty.IPty;
   dataListeners: Set<(data: string) => void>;
@@ -111,6 +155,8 @@ export class PtyManager {
 
   create(options: CreateOptions): { id: SurfaceId; shell: string } {
     const id: SurfaceId = options.surfaceId ?? `surf-${uuidv4()}` as SurfaceId;
+
+    syncProjectPiSessions(options.workspaceId, options.cwd);
 
     const shell = resolveShell(options.shell);
     const shellType = getShellType(shell);

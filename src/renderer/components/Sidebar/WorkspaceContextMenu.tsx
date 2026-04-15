@@ -21,6 +21,7 @@ interface WorkspaceContextMenuProps {
   folders: WorkspaceFolder[];
   currentFolderId?: FolderId;
   onMoveToFolder: (workspaceId: WorkspaceId, folderId: FolderId | null) => void;
+  onCreateFolder: (workspaceId: WorkspaceId) => void;
 }
 
 const COLOR_PRESETS: Array<{ label: string; value: string }> = [
@@ -61,6 +62,7 @@ export default function WorkspaceContextMenu({
   folders,
   currentFolderId,
   onMoveToFolder,
+  onCreateFolder,
 }: WorkspaceContextMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
   const [renaming, setRenaming] = useState(false);
@@ -217,9 +219,14 @@ export default function WorkspaceContextMenu({
             >
               {currentFolderId ? 'Move to top level' : 'Already at top level'}
             </div>
-            {folders.length === 0 ? (
-              <div className="ctx-menu__color-item--clear">No folders yet</div>
-            ) : folders.map((folder) => (
+            <div
+              className="ctx-menu__color-item--clear"
+              onClick={() => { onCreateFolder(workspaceId); onClose(); }}
+              role="menuitem"
+            >
+              + Create new folder…
+            </div>
+            {folders.map((folder) => (
               <div
                 key={folder.id}
                 className="ctx-menu__color-item--clear"

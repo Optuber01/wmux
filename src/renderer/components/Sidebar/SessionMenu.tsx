@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 
 interface SessionEntry {
   name: string;
@@ -21,10 +21,13 @@ function timeAgo(ts: number): string {
 
 export default function SessionMenu({ onLoad, onClose }: SessionMenuProps) {
   const [sessions, setSessions] = useState<SessionEntry[]>([]);
+  const [query, setQuery] = useState('');
+  const [lastSessionName, setLastSessionName] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    window.wmux?.session?.list().then(setSessions);
+    window.wmux?.session?.list().then((items: SessionEntry[]) => setSessions(items || []));
+    window.wmux?.session?.getLast?.().then((name: string | null) => setLastSessionName(name || null));
   }, []);
 
   useEffect(() => {
@@ -35,37 +38,62 @@ export default function SessionMenu({ onLoad, onClose }: SessionMenuProps) {
     return () => document.removeEventListener('mousedown', handler);
   }, [onClose]);
 
+  const filteredSessions = useMemo(() => {
+    const normalized = query.trim().toLowerCase();
+    if (!normalized) return sessions;
+    return sessions.filter((session) => session.name.toLowerCase().includes(normalized));
+  }, [query, sessions]);
+
   const handleDelete = async (name: string, e: React.MouseEvent) => {
     e.stopPropagation();
     await window.wmux?.session?.delete(name);
-    setSessions(prev => prev.filter(s => s.name !== name));
+    setSessions((prev) => prev.filter((session) => session.name !== name));
+    if (lastSessionName === name) setLastSessionName(null);
   };
-
-  if (sessions.length === 0) {
-    return (
-      <div ref={menuRef} className="session-menu">
-        <div className="session-menu__empty">No saved sessions</div>
-      </div>
-    );
-  }
 
   return (
     <div ref={menuRef} className="session-menu">
-      {sessions.map(s => (
-        <div key={s.name} className="session-menu__item" onClick={() => onLoad(s.name)}>
-          <div className="session-menu__name">{s.name}</div>
-          <div className="session-menu__meta">
-            {s.workspaceCount} ws · {timeAgo(s.savedAt)}
-          </div>
-          <button
-            className="session-menu__delete"
-            onClick={(e) => handleDelete(s.name, e)}
-            title="Delete session"
-          >
-            ✕
-          </button>
+      <div className="session-menu__header">
+        <div className="session-menu__title">Load session</div>
+        <div className="session-menu__subtitle">Restore a saved layout</div>
+      </div>
+
+      <input
+        className="session-menu__search"
+        placeholder="Search sessions..."
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        autoFocus
+      />
+
+      {filteredSessions.length === 0 ? (
+        <div className="session-menu__empty">{sessions.length === 0 ? 'No saved sessions' : 'No matching sessions'}</div>
+      ) : (
+        <div className="session-menu__list">
+          {filteredSessions.map((session) => (
+            <div key={session.name} className="session-menu__item" onClick={() => onLoad(session.name)}>
+              <div className="session-menu__main">
+                <div className="session-menu__name-row">
+                  <div className="session-menu__name">{session.name}</div>
+                  {lastSessionName === session.name && (
+                    <span className="session-menu__badge">Last</span>
+                  )}
+                </div>
+                <div className="session-menu__meta">
+                  {session.workspaceCount} workspaces · {timeAgo(session.savedAt)}
+                </div>
+              </div>
+              <button
+                className="session-menu__delete"
+                onClick={(e) => handleDelete(session.name, e)}
+                title="Delete session"
+              >
+                ✕
+              </button>
+            </div>
+          ))}
         </div>
-      ))}
+      )}
     </div>
   );
 }

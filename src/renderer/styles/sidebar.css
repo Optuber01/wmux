@@ -626,68 +626,122 @@
 
 .session-menu {
   position: absolute;
-  bottom: 100%;
+  bottom: calc(100% + 8px);
   left: 6px;
   right: 6px;
-  background: #1a1a1a;
+  background: #141517;
   border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 6px;
-  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.4);
-  max-height: 240px;
-  overflow-y: auto;
+  border-radius: 10px;
+  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.42);
+  max-height: 320px;
+  overflow: hidden;
   z-index: 1000;
-  padding: 4px;
+  padding: 6px;
+}
+
+.session-menu__header {
+  padding: 6px 8px 8px;
+}
+
+.session-menu__title {
+  font-size: 13px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.session-menu__subtitle {
+  margin-top: 2px;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.42);
+}
+
+.session-menu__search {
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  color: #fff;
+}
+
+.session-menu__list {
+  max-height: 230px;
+  overflow-y: auto;
 }
 
 .session-menu__empty {
-  padding: 12px;
+  padding: 16px 12px;
   text-align: center;
-  color: rgba(255, 255, 255, 0.3);
+  color: rgba(255, 255, 255, 0.34);
   font-size: 12px;
 }
 
 .session-menu__item {
   display: flex;
   align-items: center;
+  gap: 10px;
   padding: 8px 10px;
-  border-radius: 4px;
+  border-radius: 8px;
   cursor: pointer;
   position: relative;
 }
+
 .session-menu__item:hover {
   background: rgba(255, 255, 255, 0.06);
 }
 
+.session-menu__main {
+  flex: 1;
+  min-width: 0;
+}
+
+.session-menu__name-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .session-menu__name {
   flex: 1;
+  min-width: 0;
   font-size: 12px;
-  color: rgba(255, 255, 255, 0.8);
+  color: rgba(255, 255, 255, 0.86);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.session-menu__meta {
+.session-menu__badge {
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(0, 145, 255, 0.16);
+  color: #9fd0ff;
   font-size: 10px;
-  color: rgba(255, 255, 255, 0.3);
-  margin-left: 8px;
-  white-space: nowrap;
+  font-weight: 700;
+}
+
+.session-menu__meta {
+  margin-top: 3px;
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.38);
 }
 
 .session-menu__delete {
   background: none;
   border: none;
-  color: rgba(255, 255, 255, 0.2);
+  color: rgba(255, 255, 255, 0.24);
   cursor: pointer;
   font-size: 10px;
-  padding: 2px 4px;
-  margin-left: 4px;
-  border-radius: 2px;
+  padding: 4px 6px;
+  border-radius: 6px;
   opacity: 0;
 }
+
 .session-menu__item:hover .session-menu__delete {
   opacity: 1;
 }
+
 .session-menu__delete:hover {
   color: #e53935;
   background: rgba(229, 57, 53, 0.1);

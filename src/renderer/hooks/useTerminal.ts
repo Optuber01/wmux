@@ -66,6 +66,8 @@ function setResolvedShellForSurface(surfaceId: string | undefined, resolvedShell
   state.updateSurface(workspace.id, location.paneId as any, surfaceId as any, { shell: resolvedShell });
 }
 
+const LINK_HINT = 'Click to open in wmux browser • Ctrl+Click opens your default browser';
+
 function openLinkForSurface(uri: string, surfaceId?: string, openExternal = false): void {
   const state = useStore.getState();
   const workspace = getWorkspaceForSurface(surfaceId);
@@ -146,6 +148,14 @@ export function useTerminal({ surfaceId, shell, cwd, visible = true, focused = f
 
     // Open terminal in the DOM
     terminal.open(terminalRef.current);
+
+    const handleLinkHover = (event: MouseEvent) => {
+      const anchor = (event.target as HTMLElement | null)?.closest?.('a') as HTMLAnchorElement | null;
+      if (anchor?.href) {
+        anchor.title = LINK_HINT;
+      }
+    };
+    terminalRef.current.addEventListener('mouseover', handleLinkHover);
 
     // Korean/CJK IME reliability fix.
     // xterm.js 5.5's CompositionHelper._finalizeComposition defers reading the
@@ -364,6 +374,7 @@ export function useTerminal({ surfaceId, shell, cwd, visible = true, focused = f
 
     // Cleanup
     return () => {
+      terminalRef.current?.removeEventListener('mouseover', handleLinkHover);
       resizeObserver.disconnect();
       if (resizeRaf !== null) cancelAnimationFrame(resizeRaf);
       dataDisposable.dispose();

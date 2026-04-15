@@ -299,66 +299,71 @@ export default function App() {
         return;
       }
 
-      if (!cmd.surfaceId) return;
-      // Find which workspace owns this surface
-      for (const ws of useStore.getState().workspaces) {
-        const allSurfaces = getAllSurfaces(ws.splitTree);
-        if (allSurfaces.includes(cmd.surfaceId)) {
-          switch (cmd.command) {
-            case 'report_pwd':
-              updateWorkspaceMetadata(ws.id, { cwd: cmd.args?.[0] });
-              break;
-            case 'report_command': {
-              const commandLine = decodeBase64Utf8(cmd.args?.[0]).trim();
-              if (!commandLine) break;
-              const surface = findSurfaceInTree(ws.splitTree, cmd.surfaceId as SurfaceId);
-              if (surface) {
-                updateSurface(ws.id, surface.paneId, cmd.surfaceId as SurfaceId, { lastCommand: commandLine });
-              }
-              break;
-            }
-            case 'report_git_branch': {
-              const branch = cmd.args?.[0];
-              const dirty = cmd.args?.[1] === 'dirty';
-              updateWorkspaceMetadata(ws.id, { gitBranch: branch, gitDirty: dirty });
-              break;
-            }
-            case 'clear_git_branch':
-              updateWorkspaceMetadata(ws.id, { gitBranch: undefined, gitDirty: undefined });
-              break;
-            case 'report_pr': {
-              const [num, status, ...labelParts] = cmd.args || [];
-              updateWorkspaceMetadata(ws.id, {
-                prNumber: num ? parseInt(num) : undefined,
-                prStatus: status as any,
-                prLabel: labelParts.join(' '),
-              });
-              break;
-            }
-            case 'clear_pr':
-              updateWorkspaceMetadata(ws.id, { prNumber: undefined, prStatus: undefined, prLabel: undefined });
-              break;
-            case 'report_shell_state': {
-              const newState = cmd.args?.[0] as 'idle' | 'running' | 'interrupted';
-              const prevState = ws.shellState;
-              updateWorkspaceMetadata(ws.id, { shellState: newState });
-              const surface = findSurfaceInTree(ws.splitTree, cmd.surfaceId as SurfaceId);
-              if (surface) {
-                updateSurface(ws.id, surface.paneId, cmd.surfaceId as SurfaceId, { shellState: newState });
-              }
+      const allWorkspaces = useStore.getState().workspaces;
+      const workspacesToUpdate = cmd.surfaceId
+        ? allWorkspaces.filter((ws) => getAllSurfaces(ws.splitTree).includes(cmd.surfaceId))
+        : (() => {
+            const cwdArg = cmd.args?.[0];
+            if (!cwdArg) return [] as typeof allWorkspaces;
+            return allWorkspaces.filter((ws) => ws.cwd === cwdArg);
+          })();
 
-              // Track when command started running
-              if (newState === 'running') {
-                runningStartTimes.current[ws.id] = Date.now();
-              }
-
-              if (prevState === 'running' && (newState === 'idle' || newState === 'interrupted')) {
-                delete runningStartTimes.current[ws.id];
-              }
-              break;
+      for (const ws of workspacesToUpdate) {
+        switch (cmd.command) {
+          case 'report_pwd':
+            updateWorkspaceMetadata(ws.id, { cwd: cmd.args?.[0] });
+            break;
+          case 'report_command': {
+            if (!cmd.surfaceId) break;
+            const commandLine = decodeBase64Utf8(cmd.args?.[0]).trim();
+            if (!commandLine) break;
+            const surface = findSurfaceInTree(ws.splitTree, cmd.surfaceId as SurfaceId);
+            if (surface) {
+              updateSurface(ws.id, surface.paneId, cmd.surfaceId as SurfaceId, { lastCommand: commandLine });
             }
+            break;
           }
-          break;
+          case 'report_git_branch': {
+            const branch = cmd.surfaceId ? cmd.args?.[0] : cmd.args?.[1];
+            const dirty = (cmd.surfaceId ? cmd.args?.[1] : cmd.args?.[2]) === 'dirty';
+            updateWorkspaceMetadata(ws.id, { gitBranch: branch, gitDirty: dirty });
+            break;
+          }
+          case 'clear_git_branch':
+            updateWorkspaceMetadata(ws.id, { gitBranch: undefined, gitDirty: undefined });
+            break;
+          case 'report_pr': {
+            const reportArgs = cmd.surfaceId ? (cmd.args || []) : (cmd.args || []).slice(1);
+            const [num, status, ...labelParts] = reportArgs;
+            updateWorkspaceMetadata(ws.id, {
+              prNumber: num ? parseInt(num) : undefined,
+              prStatus: status as any,
+              prLabel: labelParts.join(' '),
+            });
+            break;
+          }
+          case 'clear_pr':
+            updateWorkspaceMetadata(ws.id, { prNumber: undefined, prStatus: undefined, prLabel: undefined });
+            break;
+          case 'report_shell_state': {
+            if (!cmd.surfaceId) break;
+            const newState = cmd.args?.[0] as 'idle' | 'running' | 'interrupted';
+            const prevState = ws.shellState;
+            updateWorkspaceMetadata(ws.id, { shellState: newState });
+            const surface = findSurfaceInTree(ws.splitTree, cmd.surfaceId as SurfaceId);
+            if (surface) {
+              updateSurface(ws.id, surface.paneId, cmd.surfaceId as SurfaceId, { shellState: newState });
+            }
+
+            if (newState === 'running') {
+              runningStartTimes.current[ws.id] = Date.now();
+            }
+
+            if (prevState === 'running' && (newState === 'idle' || newState === 'interrupted')) {
+              delete runningStartTimes.current[ws.id];
+            }
+            break;
+          }
         }
       }
     });

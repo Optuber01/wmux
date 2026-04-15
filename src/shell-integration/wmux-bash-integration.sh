@@ -18,10 +18,109 @@ _wmux_pi_has_explicit_session_arg() {
     return 1
 }
 
+_wmux_pi_root() {
+    printf '%s' "$HOME/.pi/agent/sessions"
+}
+
+_wmux_legacy_pi_root() {
+    printf '%s' "$HOME/.wmux/tool-sessions/pi"
+}
+
+_wmux_pi_bucket_name() {
+    if [ -n "$WMUX_WORKSPACE_ID" ]; then
+        printf '%s' "--wmux-workspace-$WMUX_WORKSPACE_ID--"
+        return
+    fi
+    if [ -n "$WMUX_SURFACE_ID" ]; then
+        printf '%s' "--wmux-surface-$WMUX_SURFACE_ID--"
+    fi
+}
+
+_wmux_migrate_legacy_pi_sessions() {
+    local target_dir="$1"
+    [ -z "$target_dir" ] && return
+    [ -z "$WMUX_SURFACE_ID" ] && return
+
+    local legacy_root legacy_dir legacy_file target_file
+    legacy_root="$(_wmux_legacy_pi_root)"
+    legacy_dir="$legacy_root/$WMUX_SURFACE_ID"
+    if [ -d "$legacy_dir" ]; then
+        for legacy_file in "$legacy_dir"/*.jsonl; do
+            [ -f "$legacy_file" ] || continue
+            target_file="$target_dir/$(basename "$legacy_file")"
+            [ -f "$target_file" ] || cp -f "$legacy_file" "$target_file" 2>/dev/null
+        done
+    fi
+
+    legacy_file="$legacy_root/$WMUX_SURFACE_ID.jsonl"
+    if [ -f "$legacy_file" ]; then
+        target_file="$target_dir/$(basename "$legacy_file")"
+        [ -f "$target_file" ] || cp -f "$legacy_file" "$target_file" 2>/dev/null
+    fi
+}
+
+_wmux_pi_bucket_for_cwd() {
+    local input_path="$1"
+    [ -z "$input_path" ] && return
+    input_path="${input_path#/}"
+    printf '%s' "--$(printf '%s' "$input_path" | tr '/\\:' '-')--"
+}
+
+_wmux_sync_project_pi_sessions() {
+    local target_dir="$1"
+    local project_path="${2:-$PWD}"
+    [ -z "$target_dir" ] && return
+    [ -z "$project_path" ] && return
+
+    local root bucket prefix dir target_file source_file
+    root="$(_wmux_pi_root)"
+    [ -d "$root" ] || return
+
+    bucket="$(_wmux_pi_bucket_for_cwd "$project_path")"
+    [ -z "$bucket" ] && return
+    prefix="${bucket%--}"
+
+    for dir in "$root"/*; do
+        [ -d "$dir" ] || continue
+        local name
+        name="$(basename "$dir")"
+        case "$name" in
+            --wmux-workspace-*) continue ;;
+        esac
+        case "$name" in
+            "$bucket"|"$prefix"-*)
+                for source_file in "$dir"/*.jsonl; do
+                    [ -f "$source_file" ] || continue
+                    target_file="$target_dir/$(basename "$source_file")"
+                    [ -f "$target_file" ] || cp -f "$source_file" "$target_file" 2>/dev/null
+                done
+                ;;
+        esac
+    done
+}
+
 _wmux_pi_session_dir() {
-    local dir="$HOME/.wmux/tool-sessions/pi/$WMUX_SURFACE_ID"
+    local bucket dir
+    bucket="$(_wmux_pi_bucket_name)"
+    [ -z "$bucket" ] && return
+    dir="$(_wmux_pi_root)/$bucket"
     mkdir -p "$dir" 2>/dev/null
+    _wmux_migrate_legacy_pi_sessions "$dir"
+    _wmux_sync_project_pi_sessions "$dir"
     printf '%s' "$dir"
+}
+
+_wmux_rewrite_legacy_pi_path() {
+    local input_path="$1"
+    [ -z "$input_path" ] && return 1
+    local normalized_path legacy_root
+    normalized_path="${input_path%\"}"
+    normalized_path="${normalized_path#\"}"
+    legacy_root="$(_wmux_legacy_pi_root)"
+    case "$normalized_path" in
+        "$legacy_root"/*) printf '%s' "$(_wmux_pi_session_dir)"; return 0 ;;
+    esac
+    return 1
 }
 
 _wmux_get_restorable_command() {
@@ -40,6 +139,19 @@ _wmux_get_restorable_command() {
         *) printf '%s' "$command_line"; return ;;
     esac
 
+    local rewritten_path
+    if [[ "$trimmed" =~ ^(.*)(--session|--session-dir)[[:space:]]+("[^"]+"|[^[:space:]]+)(.*)$ ]]; then
+        rewritten_path="$(_wmux_rewrite_legacy_pi_path "${BASH_REMATCH[3]}")"
+        if [ -n "$rewritten_path" ]; then
+            if [ "${BASH_REMATCH[2]}" = "--session" ]; then
+                printf '%s-c --session-dir "%s"%s' "${BASH_REMATCH[1]}" "$rewritten_path" "${BASH_REMATCH[4]}"
+            else
+                printf '%s--session-dir "%s"%s' "${BASH_REMATCH[1]}" "$rewritten_path" "${BASH_REMATCH[4]}"
+            fi
+            return
+        fi
+    fi
+
     if printf ' %s ' "$trimmed" | grep -Eq '(^|[[:space:]])(-c|-r|--resume|--session|--session-dir|--fork|--no-session)([[:space:]]|$)'; then
         printf '%s' "$command_line"
         return
@@ -51,7 +163,32 @@ _wmux_get_restorable_command() {
 
 pi() {
     if _wmux_pi_has_explicit_session_arg "$@"; then
-        command pi "$@"
+        local normalized=()
+        local i=1
+        while [ $i -le $# ]; do
+            local arg="${!i}"
+            if { [ "$arg" = "--session" ] || [ "$arg" = "--session-dir" ]; } && [ $((i + 1)) -le $# ]; then
+                local next_index=$((i + 1))
+                local rewritten
+                rewritten="$(_wmux_rewrite_legacy_pi_path "${!next_index}")"
+                if [ -n "$rewritten" ]; then
+                    [ "$arg" = "--session" ] && normalized+=("-c")
+                    normalized+=("--session-dir" "$rewritten")
+                    i=$((i + 2))
+                    continue
+                fi
+            fi
+            normalized+=("$arg")
+            i=$((i + 1))
+        done
+        local idx=0
+        while [ $idx -lt ${#normalized[@]} ]; do
+            if [ "${normalized[$idx]}" = "--session-dir" ] && [ $((idx + 1)) -lt ${#normalized[@]} ]; then
+                _wmux_sync_project_pi_sessions "${normalized[$((idx + 1))]}"
+            fi
+            idx=$((idx + 1))
+        done
+        command pi "${normalized[@]}"
         return
     fi
     command pi -c --session-dir "$(_wmux_pi_session_dir)" "$@"

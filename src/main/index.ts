@@ -127,8 +127,8 @@ app.whenReady().then(() => {
       if (!win.isDestroyed()) {
         win.webContents.send(IPC_CHANNELS.METADATA_UPDATE, {
           command: state.branch ? 'report_git_branch' : 'clear_git_branch',
-          surfaceId: '', // will be mapped via cwd → workspace
-          args: state.branch ? [state.branch, state.dirty ? 'dirty' : ''] : [],
+          surfaceId: '', // mapped in renderer via cwd → workspace
+          args: state.branch ? [cwd, state.branch, state.dirty ? 'dirty' : ''] : [cwd],
         });
       }
     });
@@ -141,7 +141,7 @@ app.whenReady().then(() => {
           win.webContents.send(IPC_CHANNELS.METADATA_UPDATE, {
             command: 'report_pr',
             surfaceId: '',
-            args: [String(pr.number), pr.state, pr.title],
+            args: [cwd, String(pr.number), pr.state, pr.title],
           });
         }
       }

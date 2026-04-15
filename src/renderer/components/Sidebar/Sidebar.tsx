@@ -63,6 +63,7 @@ export default function Sidebar({
   const [saveInputValue, setSaveInputValue] = useState('');
   const [newFolderOpen, setNewFolderOpen] = useState(false);
   const [newFolderValue, setNewFolderValue] = useState('');
+  const [newFolderTargetWorkspaceId, setNewFolderTargetWorkspaceId] = useState<WorkspaceId | null>(null);
   const [archiveManagerOpen, setArchiveManagerOpen] = useState(false);
   const [confirmState, setConfirmState] = useState<null | {
     title: string;
@@ -362,20 +363,25 @@ export default function Sidebar({
     [onClose, openConfirm, workspaces],
   );
 
-  const handleCreateFolder = useCallback(() => {
+  const handleCreateFolder = useCallback((workspaceId?: WorkspaceId) => {
     setSaveInputOpen(false);
     setSessionMenuOpen(false);
     setNewFolderOpen(true);
     setNewFolderValue('Temporary');
+    setNewFolderTargetWorkspaceId(workspaceId ?? null);
   }, []);
 
   const submitNewFolder = useCallback(() => {
     const title = newFolderValue.trim();
     if (!title) return;
-    createFolder(title);
+    const folderId = createFolder(title);
+    if (newFolderTargetWorkspaceId) {
+      moveWorkspaceToFolder(newFolderTargetWorkspaceId, folderId);
+    }
     setNewFolderOpen(false);
     setNewFolderValue('');
-  }, [createFolder, newFolderValue]);
+    setNewFolderTargetWorkspaceId(null);
+  }, [createFolder, moveWorkspaceToFolder, newFolderTargetWorkspaceId, newFolderValue]);
 
   const handleArchiveFolder = useCallback((folderId: string) => {
     const folder = folders.find((entry) => entry.id === folderId);
@@ -479,7 +485,7 @@ export default function Sidebar({
               onChange={(e) => setNewFolderValue(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && newFolderValue.trim()) submitNewFolder();
-                if (e.key === 'Escape') { setNewFolderOpen(false); setNewFolderValue(''); }
+                if (e.key === 'Escape') { setNewFolderOpen(false); setNewFolderValue(''); setNewFolderTargetWorkspaceId(null); }
               }}
               autoFocus
             />
@@ -507,7 +513,7 @@ export default function Sidebar({
             <button className="sidebar__footer-btn" onClick={() => setArchiveManagerOpen(true)} title="Open archive manager">
               <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M1.5 3A1.5 1.5 0 0 1 3 1.5h10A1.5 1.5 0 0 1 14.5 3v2A1.5 1.5 0 0 1 13 6.5v6A1.5 1.5 0 0 1 11.5 14h-7A1.5 1.5 0 0 1 3 12.5v-6A1.5 1.5 0 0 1 1.5 5V3zm1.5-.5a.5.5 0 0 0-.5.5v2c0 .276.224.5.5.5h10a.5.5 0 0 0 .5-.5V3a.5.5 0 0 0-.5-.5H3zm1 4v6a.5.5 0 0 0 .5.5h7a.5.5 0 0 0 .5-.5v-6H4zm2 1h4v1H6v-1z"/></svg>
             </button>
-            <button className="sidebar__footer-btn" onClick={handleCreateFolder} title="New folder">
+            <button className="sidebar__footer-btn" onClick={() => handleCreateFolder()} title="New folder">
               <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M1 3.5A1.5 1.5 0 0 1 2.5 2h2.764c.958 0 1.76.56 2.311 1.184C7.985 3.648 8.48 4 9 4h4.5A1.5 1.5 0 0 1 15 5.5v1h-1v-1a.5.5 0 0 0-.5-.5H9c-.964 0-1.71-.572-2.331-1.184C6.268 3.394 5.762 3 5.264 3H2.5a.5.5 0 0 0-.5.5v9a.5.5 0 0 0 .5.5H8v1H2.5A1.5 1.5 0 0 1 1 12.5v-9zm11.5 4a.5.5 0 0 1 .5.5V10h2a.5.5 0 0 1 0 1h-2v2a.5.5 0 0 1-1 0v-2h-2a.5.5 0 0 1 0-1h2V8a.5.5 0 0 1 .5-.5z"/></svg>
             </button>
             <button className="sidebar__footer-btn" onClick={() => setSaveInputOpen(true)} title="Save session">
@@ -576,6 +582,7 @@ export default function Sidebar({
           folders={folders}
           currentFolderId={workspaceFolderMap.get(contextMenu.workspaceId) as any}
           onMoveToFolder={(workspaceId, folderId) => moveWorkspaceToFolder(workspaceId, folderId)}
+          onCreateFolder={(workspaceId) => handleCreateFolder(workspaceId)}
         />
       )}
     </div>

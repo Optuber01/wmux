@@ -1,4 +1,6 @@
 import { useCallback, useMemo } from 'react';
+
+const LINK_HINT = 'Click to open in wmux browser • Ctrl+Click opens your default browser';
 import { marked } from 'marked';
 import { SplitNode } from '../../../shared/types';
 import { useStore } from '../../store';
@@ -31,6 +33,7 @@ export default function MarkdownPane({ content = '', surfaceId }: MarkdownPanePr
     const href = anchor?.href;
     if (!href) return;
 
+    anchor.title = LINK_HINT;
     event.preventDefault();
 
     const state = useStore.getState();
@@ -53,6 +56,10 @@ export default function MarkdownPane({ content = '', surfaceId }: MarkdownPanePr
     <div className="markdown-pane" data-surface-id={surfaceId}>
       <div
         className="markdown-pane__content"
+        onMouseOver={(event) => {
+          const anchor = (event.target as HTMLElement | null)?.closest?.('a') as HTMLAnchorElement | null;
+          if (anchor?.href) anchor.title = LINK_HINT;
+        }}
         onClick={handleContentClick}
         dangerouslySetInnerHTML={{ __html: html }}
       />
