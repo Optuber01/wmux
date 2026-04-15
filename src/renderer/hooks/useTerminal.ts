@@ -91,12 +91,35 @@ export function useTerminal({ surfaceId, shell, cwd, visible = true, focused = f
   const searchAddonRef = useRef<SearchAddon | null>(null);
   const ptyIdRef = useRef<string | null>(null);
   const cleanupFnsRef = useRef<Array<() => void>>([]);
+  const scrollLineRef = useRef(0);
+  const stickToBottomRef = useRef(true);
   const terminalPrefs = useStore((state) => state.terminalPrefs);
+
+  const syncScrollState = () => {
+    const terminal = xtermRef.current;
+    if (!terminal) return;
+    const buffer = terminal.buffer.active;
+    scrollLineRef.current = buffer.viewportY;
+    stickToBottomRef.current = (buffer.baseY - buffer.viewportY) <= 1;
+  };
+
+  const restoreScrollState = () => {
+    const terminal = xtermRef.current;
+    if (!terminal) return;
+    const buffer = terminal.buffer.active;
+    if (stickToBottomRef.current) {
+      terminal.scrollToBottom();
+      return;
+    }
+    terminal.scrollToLine(Math.max(0, Math.min(scrollLineRef.current, buffer.baseY)));
+  };
 
   const fit = () => {
     if (fitAddonRef.current) {
       try {
+        syncScrollState();
         fitAddonRef.current.fit();
+        restoreScrollState();
       } catch {
         // ignore fit errors (e.g. terminal not yet visible)
       }
@@ -155,7 +178,14 @@ export function useTerminal({ surfaceId, shell, cwd, visible = true, focused = f
         anchor.title = LINK_HINT;
       }
     };
+    const handlePointerFocus = () => {
+      terminal.focus();
+    };
+    const handleViewportScroll = () => {
+      syncScrollState();
+    };
     terminalRef.current.addEventListener('mouseover', handleLinkHover);
+    terminalRef.current.addEventListener('mousedown', handlePointerFocus);
 
     // Korean/CJK IME reliability fix.
     // xterm.js 5.5's CompositionHelper._finalizeComposition defers reading the
@@ -290,7 +320,13 @@ export function useTerminal({ surfaceId, shell, cwd, visible = true, focused = f
 
       // Wire PTY data → xterm
       const unsubData = window.wmux.pty.onData(id, (data: string) => {
-        terminal.write(data);
+        const shouldStickToBottom = stickToBottomRef.current;
+        terminal.write(data, () => {
+          if (shouldStickToBottom) {
+            terminal.scrollToBottom();
+          }
+          syncScrollState();
+        });
       });
 
       // Wire PTY exit → inform user
@@ -374,10 +410,15 @@ export function useTerminal({ surfaceId, shell, cwd, visible = true, focused = f
     });
 
     resizeObserver.observe(terminalRef.current);
+    const viewport = terminalRef.current.querySelector('.xterm-viewport');
+    viewport?.addEventListener('scroll', handleViewportScroll, { passive: true });
+    syncScrollState();
 
     // Cleanup
     return () => {
+      viewport?.removeEventListener('scroll', handleViewportScroll);
       terminalRef.current?.removeEventListener('mouseover', handleLinkHover);
+      terminalRef.current?.removeEventListener('mousedown', handlePointerFocus);
       resizeObserver.disconnect();
       if (resizeRaf !== null) cancelAnimationFrame(resizeRaf);
       dataDisposable.dispose();
@@ -402,22 +443,30 @@ export function useTerminal({ surfaceId, shell, cwd, visible = true, focused = f
 
   useEffect(() => {
     if (!xtermRef.current) return;
+    syncScrollState();
     xtermRef.current.options.fontFamily = terminalPrefs.fontFamily;
     xtermRef.current.options.fontSize = terminalPrefs.fontSize;
     xtermRef.current.options.cursorStyle = terminalPrefs.cursorStyle;
     xtermRef.current.options.cursorBlink = terminalPrefs.cursorBlink;
     xtermRef.current.options.scrollback = terminalPrefs.scrollbackLines;
     fit();
+    requestAnimationFrame(() => {
+      xtermRef.current?.refresh(0, xtermRef.current.rows - 1);
+      restoreScrollState();
+    });
   }, [terminalPrefs, visible]);
 
   // Refit terminal when it becomes visible again (tab/workspace switch)
   useEffect(() => {
     if (visible && fitAddonRef.current && xtermRef.current) {
+      syncScrollState();
       // Double-RAF ensures the browser has fully computed layout after
       // visibility changes before we measure and fit the terminal
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
           fit();
+          xtermRef.current?.refresh(0, xtermRef.current.rows - 1);
+          restoreScrollState();
           const dims = fitAddonRef.current?.proposeDimensions();
           if (dims && ptyIdRef.current) {
             window.wmux.pty.resize(ptyIdRef.current, dims.cols, dims.rows);
@@ -431,6 +480,8 @@ export function useTerminal({ surfaceId, shell, cwd, visible = true, focused = f
     if (!focused || !visible || !xtermRef.current) return;
     requestAnimationFrame(() => {
       xtermRef.current?.focus();
+      xtermRef.current?.refresh(0, xtermRef.current.rows - 1);
+      restoreScrollState();
     });
   }, [focused, visible]);
 

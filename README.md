@@ -2,13 +2,17 @@
 <p align="center">A visibility layer for Claude Code on Windows — see what your AI agent does in real-time</p>
 
 <p align="center">
-  Built on Electron + xterm.js. Forked from <a href="https://github.com/manaflow-ai/cmux">cmux</a>.
+  This is a fork of <a href="https://github.com/amirlehmam/wmux">amirlehmam/wmux</a> with workspace-scoped Pi session syncing, resumable terminal restore, improved sidebar organization, and browser/link workflow refinements.
 </p>
 
 <p align="center">
-  <a href="https://github.com/amirlehmam/wmux"><img src="https://img.shields.io/badge/platform-Windows-0078D4?logo=windows" alt="Windows" /></a>
-  <a href="https://github.com/amirlehmam/wmux/releases"><img src="https://img.shields.io/github/v/release/amirlehmam/wmux?label=release&color=555" alt="Release" /></a>
-  <a href="https://github.com/amirlehmam/wmux/blob/master/LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-555" alt="License" /></a>
+  Built on Electron + xterm.js. Originally forked from <a href="https://github.com/manaflow-ai/cmux">cmux</a>.
+</p>
+
+<p align="center">
+  <a href="https://github.com/Optuber01/wmux"><img src="https://img.shields.io/badge/platform-Windows-0078D4?logo=windows" alt="Windows" /></a>
+  <a href="https://github.com/Optuber01/wmux/releases"><img src="https://img.shields.io/github/v/release/Optuber01/wmux?label=release&color=555" alt="Release" /></a>
+  <a href="https://github.com/Optuber01/wmux/blob/master/LICENSE"><img src="https://img.shields.io/badge/license-MIT-555" alt="License" /></a>
 </p>
 
 <p align="center">

@@ -3,12 +3,14 @@ const PI_RESUME_BLOCKING_FLAGS = [
   '-r',
   '--resume',
   '--session',
+  '--session-dir',
   '--fork',
   '--no-session',
 ];
 
 interface RestoreCommandOptions {
   surfaceId?: string;
+  workspaceId?: string;
   shell?: string;
 }
 
@@ -61,11 +63,47 @@ function isUnixShell(shell?: string): boolean {
     || lower === 'sh';
 }
 
-function getPiSurfaceSessionDir(surfaceId?: string, shell?: string): string | undefined {
+function getPiSessionRoot(shell?: string): string {
+  if (isUnixShell(shell)) return '~/.pi/agent/sessions';
+  const userProfile = process.env.USERPROFILE || 'C:\\Users\\%USERNAME%';
+  return `${userProfile}\\.pi\\agent\\sessions`;
+}
+
+function getPiWorkspaceSessionDir(workspaceId?: string, shell?: string): string | undefined {
+  if (!workspaceId) return undefined;
+  const root = getPiSessionRoot(shell);
+  return `${root}${isUnixShell(shell) ? '/' : '\\'}--wmux-workspace-${workspaceId}--`;
+}
+
+function getPiLegacySurfaceSessionDir(surfaceId?: string, shell?: string): string | undefined {
   if (!surfaceId) return undefined;
   if (isUnixShell(shell)) return `~/.wmux/tool-sessions/pi/${surfaceId}`;
   const appData = process.env.APPDATA || 'C:\\Users\\%USERNAME%\\AppData\\Roaming';
   return `${appData}\\wmux\\tool-sessions\\pi\\${surfaceId}`;
+}
+
+function escapeForRegex(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function rewriteLegacyPiSessionDir(command: string, options: RestoreCommandOptions): string {
+  const workspaceSessionDir = getPiWorkspaceSessionDir(options.workspaceId, options.shell);
+  const legacySurfaceSessionDir = getPiLegacySurfaceSessionDir(options.surfaceId, options.shell);
+  if (!workspaceSessionDir || !legacySurfaceSessionDir || workspaceSessionDir === legacySurfaceSessionDir) {
+    return command;
+  }
+
+  const quotedPattern = new RegExp(`(--session-dir\\s+)"${escapeForRegex(legacySurfaceSessionDir)}"`, 'i');
+  if (quotedPattern.test(command)) {
+    return command.replace(quotedPattern, `$1"${workspaceSessionDir}"`);
+  }
+
+  const barePattern = new RegExp(`(--session-dir\\s+)${escapeForRegex(legacySurfaceSessionDir)}(?=\\s|$)`, 'i');
+  if (barePattern.test(command)) {
+    return command.replace(barePattern, `$1"${workspaceSessionDir}"`);
+  }
+
+  return command;
 }
 
 export function getRestorableCommand(command?: string, options: RestoreCommandOptions = {}): string | undefined {
@@ -76,16 +114,22 @@ export function getRestorableCommand(command?: string, options: RestoreCommandOp
   if (!parsed) return undefined;
 
   const executable = normalizeExecutableName(parsed.executable);
+  if (executable !== 'pi' && executable !== 'pi.cmd' && executable !== 'pi.exe') {
+    return trimmed;
+  }
+
+  const normalized = rewriteLegacyPiSessionDir(trimmed, options);
 
   // Resume-aware adapters can opt commands back into their persisted sessions
   // while the default behavior remains generic: rerun the same typed command.
-  if ((executable === 'pi' || executable === 'pi.cmd' || executable === 'pi.exe') && !hasAnyFlag(trimmed, PI_RESUME_BLOCKING_FLAGS)) {
-    const sessionDir = getPiSurfaceSessionDir(options.surfaceId, options.shell);
+  if (!hasAnyFlag(normalized, PI_RESUME_BLOCKING_FLAGS)) {
+    const sessionDir = getPiWorkspaceSessionDir(options.workspaceId, options.shell)
+      ?? getPiLegacySurfaceSessionDir(options.surfaceId, options.shell);
     if (sessionDir) {
       return `${parsed.executable} -c --session-dir "${sessionDir}"${parsed.remainder}`.trim();
     }
     return `${parsed.executable} -c${parsed.remainder}`.trim();
   }
 
-  return trimmed;
+  return normalized;
 }
