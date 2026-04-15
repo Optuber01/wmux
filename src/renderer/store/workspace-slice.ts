@@ -64,6 +64,7 @@ export interface WorkspaceSlice {
   createFolder(title?: string): FolderId;
   renameFolder(id: FolderId, title: string): void;
   reorderFolders(ids: FolderId[]): void;
+  reorderFolderWorkspaces(folderId: FolderId, ids: WorkspaceId[]): void;
   toggleFolderExpanded(id: FolderId): void;
   moveWorkspaceToFolder(workspaceId: WorkspaceId, folderId: FolderId | null): void;
 }
@@ -368,6 +369,18 @@ export const createWorkspaceSlice: StateCreator<WorkspaceSlice> = (set, get) => 
       const untouched = state.folders.filter((folder) => !ids.includes(folder.id));
       return { folders: [...reordered, ...untouched] };
     });
+  },
+
+  reorderFolderWorkspaces(folderId: FolderId, ids: WorkspaceId[]): void {
+    set((state) => ({
+      folders: state.folders.map((folder) => {
+        if (folder.id !== folderId) return folder;
+        const existing = new Set(folder.workspaceIds);
+        const reordered = ids.filter((id) => existing.has(id));
+        const untouched = folder.workspaceIds.filter((id) => !reordered.includes(id));
+        return { ...folder, workspaceIds: [...reordered, ...untouched] };
+      }),
+    }));
   },
 
   toggleFolderExpanded(id: FolderId): void {

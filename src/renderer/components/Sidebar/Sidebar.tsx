@@ -79,6 +79,7 @@ export default function Sidebar({
     createFolder,
     renameFolder,
     reorderFolders,
+    reorderFolderWorkspaces,
     toggleFolderExpanded,
     moveWorkspaceToFolder,
     archiveFolder,
@@ -183,25 +184,39 @@ export default function Sidebar({
       const droppedWorkspaceId = (e.dataTransfer.getData('application/wmux-workspace') || draggedId) as WorkspaceId | null;
       if (!droppedWorkspaceId || droppedWorkspaceId === targetId) return;
 
-      if (workspaceFolderMap.has(droppedWorkspaceId)) {
-        moveWorkspaceToFolder(droppedWorkspaceId, null);
+      const sourceFolderId = workspaceFolderMap.get(droppedWorkspaceId) || null;
+      const targetFolderId = workspaceFolderMap.get(targetId) || null;
+
+      if (sourceFolderId && sourceFolderId === targetFolderId) {
+        const folder = folders.find((entry) => entry.id === sourceFolderId);
+        if (!folder) return;
+        const ids = [...folder.workspaceIds];
+        const fromIdx = ids.indexOf(droppedWorkspaceId);
+        const toIdx = ids.indexOf(targetId);
+        if (fromIdx === -1 || toIdx === -1) return;
+        ids.splice(fromIdx, 1);
+        ids.splice(toIdx, 0, droppedWorkspaceId);
+        reorderFolderWorkspaces(sourceFolderId as any, ids);
+      } else {
+        if (sourceFolderId) {
+          moveWorkspaceToFolder(droppedWorkspaceId, null);
+        }
+        const ids = rootWorkspaces.map((workspace) => workspace.id);
+        const fromIdx = ids.indexOf(droppedWorkspaceId);
+        const toIdx = ids.indexOf(targetId);
+        if (fromIdx === -1 || toIdx === -1) return;
+
+        const reorderedRoot = [...ids];
+        reorderedRoot.splice(fromIdx, 1);
+        reorderedRoot.splice(toIdx, 0, droppedWorkspaceId);
+        const nestedIds = workspaces.filter((workspace) => workspaceFolderMap.has(workspace.id)).map((workspace) => workspace.id);
+        onReorder([...reorderedRoot, ...nestedIds]);
       }
-
-      const ids = rootWorkspaces.map((workspace) => workspace.id);
-      const fromIdx = ids.indexOf(droppedWorkspaceId);
-      const toIdx = ids.indexOf(targetId);
-      if (fromIdx === -1 || toIdx === -1) return;
-
-      const reorderedRoot = [...ids];
-      reorderedRoot.splice(fromIdx, 1);
-      reorderedRoot.splice(toIdx, 0, droppedWorkspaceId);
-      const nestedIds = workspaces.filter((workspace) => workspaceFolderMap.has(workspace.id)).map((workspace) => workspace.id);
-      onReorder([...reorderedRoot, ...nestedIds]);
 
       setDraggedId(null);
       setDragOverId(null);
     },
-    [draggedId, rootWorkspaces, workspaces, workspaceFolderMap, moveWorkspaceToFolder, onReorder],
+    [draggedId, folders, rootWorkspaces, workspaces, workspaceFolderMap, moveWorkspaceToFolder, onReorder, reorderFolderWorkspaces],
   );
 
   const handleFolderDrop = useCallback((e: React.DragEvent, targetId: string) => {
@@ -221,10 +236,12 @@ export default function Sidebar({
   }, [draggedFolderId, folders, reorderFolders]);
 
   const handleDropWorkspaceToFolder = useCallback((workspaceId: WorkspaceId, folderId: string) => {
+    const currentFolderId = workspaceFolderMap.get(workspaceId);
+    if (currentFolderId === folderId) return;
     moveWorkspaceToFolder(workspaceId, folderId as any);
     setDraggedId(null);
     setDragOverId(null);
-  }, [moveWorkspaceToFolder]);
+  }, [moveWorkspaceToFolder, workspaceFolderMap]);
 
   const handleDragEnd = useCallback(() => {
     setDraggedId(null);
@@ -259,6 +276,18 @@ export default function Sidebar({
 
   const handleMoveUp = useCallback(
     (id: WorkspaceId) => {
+      const folderId = workspaceFolderMap.get(id);
+      if (folderId) {
+        const folder = folders.find((entry) => entry.id === folderId);
+        if (!folder) return;
+        const ids = [...folder.workspaceIds];
+        const idx = ids.indexOf(id);
+        if (idx <= 0) return;
+        [ids[idx - 1], ids[idx]] = [ids[idx], ids[idx - 1]];
+        reorderFolderWorkspaces(folderId as any, ids);
+        return;
+      }
+
       const ids = rootWorkspaces.map((workspace) => workspace.id);
       const idx = ids.indexOf(id);
       if (idx <= 0) return;
@@ -267,11 +296,23 @@ export default function Sidebar({
       const nestedIds = workspaces.filter((workspace) => workspaceFolderMap.has(workspace.id)).map((workspace) => workspace.id);
       onReorder([...reordered, ...nestedIds]);
     },
-    [rootWorkspaces, workspaces, workspaceFolderMap, onReorder],
+    [folders, rootWorkspaces, workspaces, workspaceFolderMap, onReorder, reorderFolderWorkspaces],
   );
 
   const handleMoveDown = useCallback(
     (id: WorkspaceId) => {
+      const folderId = workspaceFolderMap.get(id);
+      if (folderId) {
+        const folder = folders.find((entry) => entry.id === folderId);
+        if (!folder) return;
+        const ids = [...folder.workspaceIds];
+        const idx = ids.indexOf(id);
+        if (idx === -1 || idx >= ids.length - 1) return;
+        [ids[idx], ids[idx + 1]] = [ids[idx + 1], ids[idx]];
+        reorderFolderWorkspaces(folderId as any, ids);
+        return;
+      }
+
       const ids = rootWorkspaces.map((workspace) => workspace.id);
       const idx = ids.indexOf(id);
       if (idx === -1 || idx >= ids.length - 1) return;
@@ -280,11 +321,21 @@ export default function Sidebar({
       const nestedIds = workspaces.filter((workspace) => workspaceFolderMap.has(workspace.id)).map((workspace) => workspace.id);
       onReorder([...reordered, ...nestedIds]);
     },
-    [rootWorkspaces, workspaces, workspaceFolderMap, onReorder],
+    [folders, rootWorkspaces, workspaces, workspaceFolderMap, onReorder, reorderFolderWorkspaces],
   );
 
   const handleMoveToTop = useCallback(
     (id: WorkspaceId) => {
+      const folderId = workspaceFolderMap.get(id);
+      if (folderId) {
+        const folder = folders.find((entry) => entry.id === folderId);
+        if (!folder) return;
+        const idx = folder.workspaceIds.indexOf(id);
+        if (idx <= 0) return;
+        reorderFolderWorkspaces(folderId as any, [id, ...folder.workspaceIds.filter((entry) => entry !== id)]);
+        return;
+      }
+
       const ids = rootWorkspaces.map((workspace) => workspace.id);
       const idx = ids.indexOf(id);
       if (idx <= 0) return;
@@ -292,7 +343,7 @@ export default function Sidebar({
       const nestedIds = workspaces.filter((workspace) => workspaceFolderMap.has(workspace.id)).map((workspace) => workspace.id);
       onReorder([...reordered, ...nestedIds]);
     },
-    [rootWorkspaces, workspaces, workspaceFolderMap, onReorder],
+    [folders, rootWorkspaces, workspaces, workspaceFolderMap, onReorder, reorderFolderWorkspaces],
   );
 
   const handleFolderDragOver = useCallback((e: React.DragEvent, folderId: string) => {
