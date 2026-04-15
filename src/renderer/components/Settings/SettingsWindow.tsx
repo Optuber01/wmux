@@ -14,7 +14,7 @@ interface SettingsWindowProps {
 }
 
 export default function SettingsWindow({ onClose }: SettingsWindowProps) {
-  const [activeTab, setActiveTab] = useState<typeof TABS[number]>('Terminal');
+  const [activeTab, setActiveTab] = useState<typeof TABS[number]>('Workspace');
 
   return (
     <div

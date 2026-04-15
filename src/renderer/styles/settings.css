@@ -236,6 +236,13 @@
   border-color: #0091FF;
 }
 
+.settings-input--readonly {
+  width: 100%;
+  min-width: 0;
+  color: rgba(255,255,255,0.72);
+  cursor: default;
+}
+
 .settings-slider {
   width: 100%;
   margin-top: 8px;

@@ -40,7 +40,6 @@ export default function BrowserPane({ initialUrl = 'https://github.com/amirlehma
   const [canGoForward, setCanGoForward] = useState(false);
   const webviewRef = useRef<any>(null);
   const browserPrefs = useStore((state) => state.browserPrefs);
-  const setBrowserPrefs = useStore((state) => state.setBrowserPrefs);
   const workspaceId = useMemo(() => (
     surfaceId.startsWith('browser-') ? surfaceId.slice('browser-'.length) : null
   ), [surfaceId]);
@@ -64,29 +63,22 @@ export default function BrowserPane({ initialUrl = 'https://github.com/amirlehma
     setCurrentUrl(resolved);
     onUrlChange?.(resolved);
 
-    if (browserPrefs.navigationTarget === 'defaultBrowser') {
-      window.wmux?.system?.openExternal?.(resolved);
-      setIsLoading(false);
-      return;
-    }
-
     if (webviewRef.current) {
       webviewRef.current.loadURL(resolved);
     }
-    if (browserPrefs.navigationTarget === 'both') {
+    if (browserPrefs.mirrorToDefaultBrowser) {
       window.wmux?.system?.openExternal?.(resolved);
     }
-  }, [browserPrefs.navigationTarget, browserPrefs.searchEngine, onUrlChange]);
+  }, [browserPrefs.mirrorToDefaultBrowser, browserPrefs.searchEngine, onUrlChange]);
 
   const goBack = useCallback(() => webviewRef.current?.goBack(), []);
   const goForward = useCallback(() => webviewRef.current?.goForward(), []);
   const reload = useCallback(() => {
-    if (browserPrefs.navigationTarget === 'defaultBrowser') {
-      window.wmux?.system?.openExternal?.(currentUrl);
-      return;
-    }
     webviewRef.current?.reload();
-  }, [browserPrefs.navigationTarget, currentUrl]);
+    if (browserPrefs.mirrorToDefaultBrowser && currentUrl) {
+      window.wmux?.system?.openExternal?.(currentUrl);
+    }
+  }, [browserPrefs.mirrorToDefaultBrowser, currentUrl]);
   const stop = useCallback(() => webviewRef.current?.stop(), []);
   const openDevTools = useCallback(() => webviewRef.current?.openDevTools(), []);
   const openExternal = useCallback(() => {
@@ -95,7 +87,7 @@ export default function BrowserPane({ initialUrl = 'https://github.com/amirlehma
 
   useEffect(() => {
     const wv = webviewRef.current;
-    if (!wv || browserPrefs.navigationTarget === 'defaultBrowser') return;
+    if (!wv) return;
 
     const onNavigate = (e: any) => {
       setCurrentUrl(e.url);
@@ -122,11 +114,11 @@ export default function BrowserPane({ initialUrl = 'https://github.com/amirlehma
       wv.removeEventListener('did-start-loading', onStartLoad);
       wv.removeEventListener('did-stop-loading', onStopLoad);
     };
-  }, [browserPrefs.navigationTarget, onUrlChange]);
+  }, [onUrlChange]);
 
   useEffect(() => {
     const wv = webviewRef.current;
-    if (!wv || browserPrefs.navigationTarget === 'defaultBrowser') {
+    if (!wv) {
       window.wmux?.cdp?.detach?.();
       return;
     }
@@ -141,7 +133,7 @@ export default function BrowserPane({ initialUrl = 'https://github.com/amirlehma
       wv.removeEventListener('dom-ready', onAttach);
       window.wmux?.cdp?.detach?.();
     };
-  }, [browserPrefs.navigationTarget]);
+  }, []);
 
   // Listen for programmatic navigation (e.g. auto-navigate on dev server detection)
   useEffect(() => {
@@ -160,11 +152,7 @@ export default function BrowserPane({ initialUrl = 'https://github.com/amirlehma
     setCurrentUrl(initialUrl);
   }, [initialUrl]);
 
-  const modeLabel = browserPrefs.navigationTarget === 'embedded'
-    ? 'Chromium'
-    : browserPrefs.navigationTarget === 'both'
-      ? 'Chromium + Default'
-      : 'Default Browser';
+  const modeLabel = browserPrefs.mirrorToDefaultBrowser ? 'Chromium + Default' : 'Chromium';
 
   return (
     <div className="browser-pane">
@@ -178,33 +166,17 @@ export default function BrowserPane({ initialUrl = 'https://github.com/amirlehma
         onForward={goForward}
         onReload={reload}
         onStop={stop}
-        onDevTools={browserPrefs.navigationTarget === 'defaultBrowser' ? undefined : openDevTools}
+        onDevTools={openDevTools}
         onOpenExternal={openExternal}
         linkedTerminalLabel={linkedTerminalLabel || undefined}
         modeLabel={modeLabel}
       />
-      {browserPrefs.navigationTarget === 'defaultBrowser' ? (
-        <div className="browser-pane__external-state">
-          <div className="browser-pane__external-title">Using your default browser</div>
-          <div className="browser-pane__external-copy">
-            wmux will open links and pages in your default browser so you can reuse your existing session,
-            profiles, extensions, and cookies. This works well with browsers like Zen, while embedded Chromium
-            mode remains available when you want in-app Chrome/CDP tooling.
-          </div>
-          <div className="browser-pane__external-url">{currentUrl}</div>
-          <div className="browser-pane__external-actions">
-            <button className="browser-pane__external-btn" onClick={openExternal}>Open in default browser</button>
-            <button className="browser-pane__external-btn" onClick={() => setBrowserPrefs({ navigationTarget: 'embedded' })}>Switch to embedded Chromium</button>
-          </div>
-        </div>
-      ) : (
-        // @ts-ignore — webview is an Electron-specific HTML element
-        <webview
-          ref={webviewRef}
-          src={url}
-          className="browser-pane__webview"
-        />
-      )}
+      {/* @ts-ignore — webview is an Electron-specific HTML element */}
+      <webview
+        ref={webviewRef}
+        src={url}
+        className="browser-pane__webview"
+      />
     </div>
   );
 }

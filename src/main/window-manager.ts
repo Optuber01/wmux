@@ -76,6 +76,17 @@ export class WindowManager {
       win.loadFile(path.join(__dirname, '../renderer/index.html'));
     }
 
+    // Keep app UI at a stable 100% zoom. This prevents accidental Chromium zoom
+    // persistence, which can make the whole interface appear oversized.
+    win.webContents.on('did-finish-load', () => {
+      try {
+        win.webContents.setZoomFactor(1);
+        win.webContents.setVisualZoomLevelLimits(1, 1);
+      } catch {
+        // ignore zoom reset failures
+      }
+    });
+
     win.on('closed', () => {
       this.windows.delete(id);
     });

@@ -602,6 +602,7 @@ export default function App() {
       <Titlebar
         title={titlebarText}
         onHelpClick={() => setTutorialOpen(true)}
+        onSettingsClick={() => setSettingsOpen(true)}
         onDevToolsClick={() => window.wmux?.system?.toggleDevTools?.()}
         notifications={notifications}
         workspaceNames={workspaceNames}

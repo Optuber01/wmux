@@ -13,13 +13,15 @@
   padding: 4px 8px;
   background: #252525;
   flex-shrink: 0;
+  min-width: 0;
 }
 
 .browser-address-bar__meta {
   display: flex;
   align-items: center;
   gap: 4px;
-  max-width: 260px;
+  max-width: 180px;
+  min-width: 0;
   overflow: hidden;
 }
 
@@ -28,11 +30,14 @@
   align-items: center;
   padding: 0 8px;
   height: 24px;
+  max-width: 100%;
   border-radius: 999px;
   background: rgba(0, 145, 255, 0.12);
   color: rgba(255,255,255,0.82);
   font-size: 11px;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .browser-address-bar__badge--mode {
@@ -69,6 +74,7 @@
 
 .browser-address-bar__url {
   flex: 1;
+  min-width: 0;
   height: 26px;
   background: rgba(255,255,255,0.06);
   border: none;

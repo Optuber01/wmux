@@ -107,10 +107,10 @@ export function useTerminal({ surfaceId, shell, cwd, visible = true }: UseTermin
       const prefs = browserPrefsRef.current;
       linkBrowserToSurface(surfaceId);
 
-      if (prefs.navigationTarget !== 'defaultBrowser' && browserSurfaceId) {
+      if (browserSurfaceId) {
         window.wmux?.browser?.navigate?.(browserSurfaceId, uri);
       }
-      if (prefs.navigationTarget !== 'embedded') {
+      if (prefs.mirrorToDefaultBrowser) {
         window.wmux?.system?.openExternal?.(uri);
       }
     });

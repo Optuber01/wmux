@@ -7,6 +7,7 @@ import '../../styles/titlebar.css';
 interface TitlebarProps {
   title?: string;
   onHelpClick?: () => void;
+  onSettingsClick?: () => void;
   onDevToolsClick?: () => void;
   notifications: NotificationInfo[];
   workspaceNames: Map<string, string>;
@@ -19,6 +20,7 @@ interface TitlebarProps {
 export default function Titlebar({
   title,
   onHelpClick,
+  onSettingsClick,
   onDevToolsClick,
   notifications,
   workspaceNames,
@@ -40,6 +42,7 @@ export default function Titlebar({
           title="wmux.org"
         />
         <button className="titlebar__btn" onClick={onHelpClick} title="Help / Tutorial">?</button>
+        <button className="titlebar__btn" onClick={onSettingsClick} title="Settings">⚙</button>
         <button className="titlebar__btn" onClick={onDevToolsClick} title="Toggle Developer Tools">&lt;/&gt;</button>
         <NotificationBell
           notifications={notifications}
