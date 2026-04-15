@@ -185,56 +185,45 @@ export default function PaneWrapper({ leaf, workspaceId, isFocused }: PaneWrappe
     });
 
   const handleNewSurface = () => {
-    if (activeWorkspaceId) {
-      addSurface(activeWorkspaceId, paneId, 'terminal');
-    }
+    addSurface(workspaceId, paneId, 'terminal');
   };
 
   const handleSelectSurface = (index: number) => {
-    if (activeWorkspaceId) {
-      selectSurface(activeWorkspaceId, paneId, index);
-    }
+    selectSurface(workspaceId, paneId, index);
   };
 
   const handleDropSurface = (sourcePaneId: PaneId, surfaceId: SurfaceId, targetPaneId: PaneId) => {
-    if (activeWorkspaceId) {
-      moveSurface(activeWorkspaceId, sourcePaneId, surfaceId, targetPaneId);
-    }
+    moveSurface(workspaceId, sourcePaneId, surfaceId, targetPaneId);
   };
 
   const handleCloseSurface = (surfaceId: SurfaceId) => {
-    if (activeWorkspaceId) {
-      // Kill PTY BEFORE removing from store — so re-mount after tree collapse
-      // doesn't find a dead PTY. Only explicit close kills the PTY.
-      window.wmux?.pty?.kill(surfaceId);
-      closeSurface(activeWorkspaceId, paneId, surfaceId);
-    }
+    // Kill PTY BEFORE removing from store — so re-mount after tree collapse
+    // doesn't find a dead PTY. Only explicit close kills the PTY.
+    window.wmux?.pty?.kill(surfaceId);
+    closeSurface(workspaceId, paneId, surfaceId);
   };
 
   const handleSplitRight = () => {
-    if (!activeWorkspaceId) return;
     const { workspaces, updateSplitTree } = useStore.getState();
-    const ws = workspaces.find(w => w.id === activeWorkspaceId);
+    const ws = workspaces.find(w => w.id === workspaceId);
     if (ws) {
       const newPaneId = `pane-${crypto.randomUUID()}` as PaneId;
       const newTree = splitNode(ws.splitTree, paneId, newPaneId, 'terminal', 'horizontal');
-      updateSplitTree(activeWorkspaceId, newTree);
+      updateSplitTree(workspaceId, newTree);
     }
   };
 
   const handleSplitDown = () => {
-    if (!activeWorkspaceId) return;
     const { workspaces, updateSplitTree } = useStore.getState();
-    const ws = workspaces.find(w => w.id === activeWorkspaceId);
+    const ws = workspaces.find(w => w.id === workspaceId);
     if (ws) {
       const newPaneId = `pane-${crypto.randomUUID()}` as PaneId;
       const newTree = splitNode(ws.splitTree, paneId, newPaneId, 'terminal', 'vertical');
-      updateSplitTree(activeWorkspaceId, newTree);
+      updateSplitTree(workspaceId, newTree);
     }
   };
 
   const handleClosePane = () => {
-    if (!activeWorkspaceId) return;
     // Kill all PTYs in this pane first
     for (const surface of surfaces) {
       if (surface.type === 'terminal') {
@@ -243,10 +232,10 @@ export default function PaneWrapper({ leaf, workspaceId, isFocused }: PaneWrappe
     }
     // Remove the pane atomically (not surface-by-surface, which corrupts state)
     const { workspaces, updateSplitTree } = useStore.getState();
-    const ws = workspaces.find(w => w.id === activeWorkspaceId);
+    const ws = workspaces.find(w => w.id === workspaceId);
     if (ws) {
       const newTree = removeLeaf(ws.splitTree, paneId);
-      if (newTree) updateSplitTree(activeWorkspaceId, newTree);
+      if (newTree) updateSplitTree(workspaceId, newTree);
     }
   };
 
@@ -256,10 +245,10 @@ export default function PaneWrapper({ leaf, workspaceId, isFocused }: PaneWrappe
     setDragActive(false);
     document.body.classList.remove('wmux-dragging');
     const data = e.dataTransfer.getData('application/wmux-surface');
-    if (!data || !activeWorkspaceId) return;
+    if (!data) return;
     try {
       const { sourcePaneId, surfaceId } = JSON.parse(data);
-      splitAndMoveSurface(activeWorkspaceId, paneId, sourcePaneId as PaneId, surfaceId as SurfaceId, direction);
+      splitAndMoveSurface(workspaceId, paneId, sourcePaneId as PaneId, surfaceId as SurfaceId, direction);
     } catch {}
   };
 
@@ -269,11 +258,11 @@ export default function PaneWrapper({ leaf, workspaceId, isFocused }: PaneWrappe
     setDragActive(false);
     document.body.classList.remove('wmux-dragging');
     const data = e.dataTransfer.getData('application/wmux-surface');
-    if (!data || !activeWorkspaceId) return;
+    if (!data) return;
     try {
       const { sourcePaneId, surfaceId } = JSON.parse(data);
       if (sourcePaneId !== paneId) {
-        moveSurface(activeWorkspaceId, sourcePaneId as PaneId, surfaceId as SurfaceId, paneId);
+        moveSurface(workspaceId, sourcePaneId as PaneId, surfaceId as SurfaceId, paneId);
       }
     } catch {}
   };
@@ -285,14 +274,13 @@ export default function PaneWrapper({ leaf, workspaceId, isFocused }: PaneWrappe
   };
 
   const handleReorderSurface = (surfaceId: SurfaceId, newIndex: number) => {
-    if (activeWorkspaceId) {
-      reorderSurface(activeWorkspaceId, paneId, surfaceId, newIndex);
-    }
+    reorderSurface(workspaceId, paneId, surfaceId, newIndex);
   };
 
   return (
     <div className={`pane-wrapper ${isFocused ? 'pane-wrapper--focused' : ''} ${dragActive ? 'pane-wrapper--drag-active' : ''}`}>
       <SurfaceTabBar
+        workspaceId={workspaceId}
         paneId={paneId}
         surfaces={surfaces}
         activeSurfaceIndex={activeSurfaceIndex}

@@ -6,6 +6,8 @@ import { WebLinksAddon } from '@xterm/addon-web-links';
 import { SearchAddon } from '@xterm/addon-search';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { ImageAddon } from '@xterm/addon-image';
+import { useStore } from '../store';
+import { SplitNode } from '../../shared/types';
 import '@xterm/xterm/css/xterm.css';
 
 declare global {
@@ -27,6 +29,18 @@ interface UseTerminalResult {
   fit: () => void;
   xtermRef: React.RefObject<Terminal | null>;
   searchAddonRef: React.RefObject<SearchAddon | null>;
+}
+
+function treeHasSurface(node: SplitNode, surfaceId: string): boolean {
+  if (node.type === 'leaf') return node.surfaces.some((surface) => surface.id === surfaceId);
+  return treeHasSurface(node.children[0], surfaceId) || treeHasSurface(node.children[1], surfaceId);
+}
+
+function getBrowserSurfaceIdForSurface(surfaceId?: string): string | null {
+  if (!surfaceId) return null;
+  const { workspaces } = useStore.getState();
+  const workspace = workspaces.find((ws) => treeHasSurface(ws.splitTree, surfaceId));
+  return workspace ? `browser-${workspace.id}` : null;
 }
 
 export function useTerminal({ surfaceId, shell, cwd, visible = true }: UseTerminalOptions = {}): UseTerminalResult {
@@ -73,12 +87,15 @@ export function useTerminal({ surfaceId, shell, cwd, visible = true }: UseTermin
     // Create and load addons
     const fitAddon = new FitAddon();
     const webLinksAddon = new WebLinksAddon((_event, uri) => {
-      // Intercept localhost URLs → open in browser panel instead of system browser
+      // Intercept localhost URLs → open in the same workspace's browser panel
       try {
         const url = new URL(uri);
         if (url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname === '0.0.0.0') {
-          window.wmux?.browser?.navigate?.('', uri);
-          return;
+          const browserSurfaceId = getBrowserSurfaceIdForSurface(surfaceId);
+          if (browserSurfaceId) {
+            window.wmux?.browser?.navigate?.(browserSurfaceId, uri);
+            return;
+          }
         }
       } catch {}
       // Non-localhost URLs → open in system browser

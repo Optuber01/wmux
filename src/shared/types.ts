@@ -36,6 +36,7 @@ export interface WorkspaceInfo {
   notificationText?: string;
   shellState?: 'idle' | 'running' | 'interrupted';
   browserUrl?: string;
+  browserOpen?: boolean;
 }
 
 // Surface
@@ -152,15 +153,20 @@ export interface SidebarMetadata {
 export interface SavedSession {
   name: string;
   savedAt: number;
+  activeWorkspaceId?: WorkspaceId | null;
   workspaces: Array<{
+    id?: WorkspaceId;
     title: string;
     customColor?: string;
+    pinned?: boolean;
     shell: string;
     cwd: string;
     splitTree: SplitNode;
     browserUrl?: string;
+    browserOpen?: boolean;
   }>;
   sidebarWidth: number;
+  browserWidth?: number;
 }
 
 // IPC channel names
@@ -253,6 +259,8 @@ export const IPC_CHANNELS = {
   SESSION_LOAD_NAMED: 'session:load-named',
   SESSION_LIST_NAMED: 'session:list-named',
   SESSION_DELETE_NAMED: 'session:delete-named',
+  SESSION_LOAD_AUTO: 'session:load-auto',
+  SESSION_GET_LAST: 'session:get-last',
   // Diff viewer
   DIFF_GET_FILES: 'diff:get-files',
   DIFF_GET_DIFF: 'diff:get-diff',

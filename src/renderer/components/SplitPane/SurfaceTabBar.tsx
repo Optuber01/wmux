@@ -3,6 +3,7 @@ import { SurfaceRef, SurfaceId, PaneId, WorkspaceId } from '../../../shared/type
 import { useStore } from '../../store';
 
 interface SurfaceTabBarProps {
+  workspaceId: WorkspaceId;
   paneId: PaneId;
   surfaces: SurfaceRef[];
   activeSurfaceIndex: number;
@@ -42,6 +43,7 @@ function surfaceLabel(surface: SurfaceRef, agentLabel?: string): string {
 }
 
 export default function SurfaceTabBar({
+  workspaceId,
   paneId,
   surfaces,
   activeSurfaceIndex,
@@ -62,7 +64,6 @@ export default function SurfaceTabBar({
   const [renameValue, setRenameValue] = useState('');
   const renameInputRef = useRef<HTMLInputElement>(null);
   const agentMeta = useStore((state) => state.agentMeta);
-  const activeWorkspaceId = useStore((state) => state.activeWorkspaceId);
   const renameSurface = useStore((state) => state.renameSurface);
   const getAgentMeta = (surfaceId: string) => agentMeta.get(surfaceId as any);
 
@@ -76,12 +77,12 @@ export default function SurfaceTabBar({
 
   // Commit rename
   const commitRename = useCallback(() => {
-    if (renamingId && activeWorkspaceId) {
-      renameSurface(activeWorkspaceId, paneId, renamingId, renameValue.trim());
+    if (renamingId) {
+      renameSurface(workspaceId, paneId, renamingId, renameValue.trim());
     }
     setRenamingId(null);
     setRenameValue('');
-  }, [renamingId, activeWorkspaceId, paneId, renameValue, renameSurface]);
+  }, [renamingId, workspaceId, paneId, renameValue, renameSurface]);
 
   // Cancel rename
   const cancelRename = useCallback(() => {

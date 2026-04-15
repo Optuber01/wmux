@@ -16,7 +16,7 @@ export interface WorkspaceSlice {
   reorderWorkspaces(ids: WorkspaceId[]): void;
   updateWorkspaceMetadata(id: WorkspaceId, partial: Partial<WorkspaceInfo>): void;
   updateSplitTree(id: WorkspaceId, tree: SplitNode): void;
-  replaceAllWorkspaces(workspaces: Array<Partial<WorkspaceInfo>>): void;
+  replaceAllWorkspaces(workspaces: Array<Partial<WorkspaceInfo>>, activeWorkspaceId?: WorkspaceId | null): void;
 }
 
 // ─── Slice creator ───────────────────────────────────────────────────────────
@@ -26,7 +26,7 @@ export const createWorkspaceSlice: StateCreator<WorkspaceSlice> = (set, get) => 
   activeWorkspaceId: null,
 
   createWorkspace(options = {}): WorkspaceId {
-    const id: WorkspaceId = `ws-${uuid()}`;
+    const id: WorkspaceId = options.id ?? (`ws-${uuid()}` as WorkspaceId);
     const splitTree = options.splitTree ?? createLeaf();
     const workspace: WorkspaceInfo = {
       id,
@@ -45,6 +45,8 @@ export const createWorkspaceSlice: StateCreator<WorkspaceSlice> = (set, get) => 
       ports: options.ports,
       notificationText: options.notificationText,
       shellState: options.shellState,
+      browserUrl: options.browserUrl,
+      browserOpen: options.browserOpen ?? true,
     };
 
     set((state) => {
@@ -113,9 +115,9 @@ export const createWorkspaceSlice: StateCreator<WorkspaceSlice> = (set, get) => 
     }));
   },
 
-  replaceAllWorkspaces(workspaceConfigs: Array<Partial<WorkspaceInfo>>): void {
+  replaceAllWorkspaces(workspaceConfigs: Array<Partial<WorkspaceInfo>>, desiredActiveWorkspaceId?: WorkspaceId | null): void {
     const newWorkspaces: WorkspaceInfo[] = workspaceConfigs.map((config, i) => ({
-      id: `ws-${uuid()}` as WorkspaceId,
+      id: config.id ?? (`ws-${uuid()}` as WorkspaceId),
       title: config.title ?? `Workspace ${i + 1}`,
       pinned: config.pinned ?? false,
       shell: config.shell || '',
@@ -124,11 +126,16 @@ export const createWorkspaceSlice: StateCreator<WorkspaceSlice> = (set, get) => 
       customColor: config.customColor,
       cwd: config.cwd,
       browserUrl: config.browserUrl,
+      browserOpen: config.browserOpen ?? true,
     }));
+
+    const activeWorkspaceId = desiredActiveWorkspaceId && newWorkspaces.some((w) => w.id === desiredActiveWorkspaceId)
+      ? desiredActiveWorkspaceId
+      : (newWorkspaces[0]?.id ?? null);
 
     set({
       workspaces: newWorkspaces,
-      activeWorkspaceId: newWorkspaces.length > 0 ? newWorkspaces[0].id : null,
+      activeWorkspaceId,
     });
   },
 });

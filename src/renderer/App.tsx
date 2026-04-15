@@ -94,7 +94,6 @@ export default function App() {
   const [focusedPaneId, setFocusedPaneId] = useState<PaneId | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
-  const [browserOpen, setBrowserOpen] = useState(true);
   const [browserWidth, setBrowserWidth] = useState(420);
   const [isResizingBrowser, setIsResizingBrowser] = useState(false);
   const [tutorialOpen, setTutorialOpen] = useState(false);
@@ -134,6 +133,17 @@ export default function App() {
   }, [shortcuts, commandPaletteOpen]);
   const [sidebarWidth, setSidebarWidth] = useState(DEFAULT_SIDEBAR_WIDTH);
 
+  const restoreWorkspaceSnapshot = useCallback((
+    workspaceConfigs: Array<Partial<WorkspaceInfo>>,
+    desiredActiveWorkspaceId?: WorkspaceId | null,
+    ui?: { sidebarWidth?: number; browserWidth?: number },
+  ) => {
+    const { replaceAllWorkspaces } = useStore.getState();
+    replaceAllWorkspaces(workspaceConfigs, desiredActiveWorkspaceId ?? null);
+    if (typeof ui?.sidebarWidth === 'number') setSidebarWidth(ui.sidebarWidth);
+    if (typeof ui?.browserWidth === 'number') setBrowserWidth(ui.browserWidth);
+  }, []);
+
   // Open tutorial on first launch
   useEffect(() => {
     if (!localStorage.getItem('wmux-tutorial-seen')) {
@@ -146,19 +156,30 @@ export default function App() {
     setTutorialOpen(false);
   }, []);
 
-  // Initialize workspaces: try loading saved session first, then create default
+  // Initialize workspaces: prefer the last explicit saved session, then autosave, then default
   useEffect(() => {
     (async () => {
       try {
-        const sessions = await window.wmux?.session?.list();
-        if (sessions && sessions.length > 0) {
-          const session = await window.wmux?.session?.load(sessions[0].name);
-          if (session) {
-            const { replaceAllWorkspaces } = useStore.getState();
-            replaceAllWorkspaces(session.workspaces);
-            if (session.sidebarWidth) setSidebarWidth(session.sidebarWidth);
+        const lastNamedSession = await window.wmux?.session?.getLast?.();
+        if (lastNamedSession) {
+          const session = await window.wmux?.session?.load(lastNamedSession);
+          if (session?.workspaces?.length) {
+            restoreWorkspaceSnapshot(session.workspaces, session.activeWorkspaceId, {
+              sidebarWidth: session.sidebarWidth,
+              browserWidth: session.browserWidth,
+            });
             return;
           }
+        }
+
+        const autoSession = await window.wmux?.session?.loadAuto?.();
+        const autoWindow = autoSession?.windows?.[0];
+        if (autoWindow?.workspaces?.length) {
+          restoreWorkspaceSnapshot(autoWindow.workspaces, autoWindow.activeWorkspaceId, {
+            sidebarWidth: autoWindow.sidebarWidth,
+            browserWidth: autoWindow.browserWidth,
+          });
+          return;
         }
       } catch {}
       // No saved session — create default workspace
@@ -166,10 +187,11 @@ export default function App() {
         createWorkspace({
           title: 'Session 1',
           splitTree: buildDefaultSplitTree(),
+          browserOpen: true,
         });
       }
     })();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [createWorkspace, restoreWorkspaceSnapshot]);
 
   // Expose helpers for main process queries + pipe bridge
   useEffect(() => {
@@ -233,14 +255,15 @@ export default function App() {
           const devPorts = allPorts.filter((p: number) => DEV_PORTS.includes(p));
           if (devPorts.length > 0) {
             const port = devPorts[0];
-            // Navigate browser to first detected dev port
+            // Navigate only the active workspace's browser to the first detected dev port
             const currentWs = useStore.getState().activeWorkspaceId;
             if (currentWs) {
               const ws = useStore.getState().workspaces.find(w => w.id === currentWs);
               const prevPorts = ws?.ports || [];
               // Only auto-navigate if this is a NEW port (not already known)
               if (!prevPorts.includes(port)) {
-                window.wmux?.browser?.navigate?.('', `http://localhost:${port}`);
+                updateWorkspaceMetadata(currentWs, { browserOpen: true, browserUrl: `http://localhost:${port}` });
+                window.wmux?.browser?.navigate?.(`browser-${currentWs}`, `http://localhost:${port}`);
               }
             }
           }
@@ -393,6 +416,7 @@ export default function App() {
         windows: [{
           bounds: { x: 0, y: 0, width: 0, height: 0 }, // main process fills real bounds
           sidebarWidth,
+          browserWidth,
           activeWorkspaceId: state.activeWorkspaceId,
           workspaces: state.workspaces.map(ws => ({
             id: ws.id,
@@ -400,17 +424,26 @@ export default function App() {
             customColor: ws.customColor,
             pinned: ws.pinned,
             shell: ws.shell,
+            cwd: ws.cwd,
             splitTree: ws.splitTree,
+            browserUrl: ws.browserUrl,
+            browserOpen: ws.browserOpen,
           })),
         }],
       };
       window.wmux.session.pushAutoSave(data);
     });
     return unsub;
-  }, [sidebarWidth]);
+  }, [browserWidth, sidebarWidth]);
 
   // Auto-focus first pane whenever the active workspace changes or gains its first pane
   const activeWorkspace = workspaces.find((w) => w.id === activeWorkspaceId) ?? null;
+  const activeBrowserOpen = activeWorkspace?.browserOpen ?? true;
+
+  const handleToggleBrowser = useCallback(() => {
+    if (!activeWorkspace) return;
+    updateWorkspaceMetadata(activeWorkspace.id, { browserOpen: !activeBrowserOpen });
+  }, [activeBrowserOpen, activeWorkspace, updateWorkspaceMetadata]);
 
   useEffect(() => {
     if (!activeWorkspace) return;
@@ -442,6 +475,7 @@ export default function App() {
     const newId = createWorkspace({
       title: `Session ${wsCount + 1}`,
       splitTree: buildDefaultSplitTree(),
+      browserOpen: true,
     });
     selectWorkspace(newId);
   }, [createWorkspace, selectWorkspace]);
@@ -451,27 +485,33 @@ export default function App() {
     const session = {
       name,
       savedAt: Date.now(),
+      activeWorkspaceId: state.activeWorkspaceId,
       workspaces: state.workspaces.map(ws => ({
+        id: ws.id,
         title: ws.title,
         customColor: ws.customColor,
+        pinned: ws.pinned,
         shell: ws.shell,
         cwd: ws.cwd || '',
         splitTree: ws.splitTree,
-        browserUrl: ws.browserUrl || '',
+        browserUrl: ws.browserUrl,
+        browserOpen: ws.browserOpen,
       })),
       sidebarWidth,
+      browserWidth,
     };
     await window.wmux?.session?.save(session);
     window.wmux?.notification?.fire({ surfaceId: '', text: `Session "${name}" saved`, title: 'wmux' });
-  }, [sidebarWidth]);
+  }, [browserWidth, sidebarWidth]);
 
   const handleLoadSession = useCallback(async (name: string) => {
     const session = await window.wmux?.session?.load(name);
     if (!session) return;
-    const { replaceAllWorkspaces } = useStore.getState();
-    replaceAllWorkspaces(session.workspaces);
-    if (session.sidebarWidth) setSidebarWidth(session.sidebarWidth);
-  }, []);
+    restoreWorkspaceSnapshot(session.workspaces, session.activeWorkspaceId, {
+      sidebarWidth: session.sidebarWidth,
+      browserWidth: session.browserWidth,
+    });
+  }, [restoreWorkspaceSnapshot]);
 
   const handleUpdateMetadata = useCallback(
     (id: WorkspaceId, partial: Partial<WorkspaceInfo>) => {
@@ -535,7 +575,7 @@ export default function App() {
     if (!paneIds.includes(zoomedPaneId)) setZoomedPaneId(null);
   }, [zoomedPaneId, activeWorkspace]);
 
-  useKeyboardShortcuts(focusedPaneId, setSettingsOpen, () => setBrowserOpen(o => !o), handleToggleNotifPanel, setFocusedPaneId, handleToggleZoom);
+  useKeyboardShortcuts(focusedPaneId, setSettingsOpen, handleToggleBrowser, handleToggleNotifPanel, setFocusedPaneId, handleToggleZoom);
 
   // Derive a title for the titlebar: active workspace title or blank
   const titlebarText = activeWorkspace?.title ?? '';
@@ -605,36 +645,24 @@ export default function App() {
           </div>
         )}
 
-        {/* Middle: terminals — ALL workspaces stay mounted, only active is visible */}
-        {/* This keeps PTYs alive when switching sessions (Claude Code etc. keep running) */}
+        {/* Middle: only the active workspace is mounted.
+            PTYs stay alive in the main process and re-attach on demand, which keeps
+            sessions isolated while reducing hidden DOM/xterm/browser overhead. */}
         <div style={{ flex: 1, overflow: 'hidden', position: 'relative', minWidth: 0 }}>
-          {workspaces.map((ws) => (
-            <div
-              key={ws.id}
-              style={{
-                position: 'absolute',
-                inset: 0,
-                visibility: ws.id === activeWorkspaceId ? 'visible' : 'hidden',
-                pointerEvents: ws.id === activeWorkspaceId ? 'auto' : 'none',
-              }}
-            >
-              <SplitContainer
-                node={
-                  ws.id === activeWorkspaceId && zoomedPaneId
-                    ? (findLeaf(ws.splitTree, zoomedPaneId) ?? ws.splitTree)
-                    : ws.splitTree
-                }
-                workspaceId={ws.id}
-                focusedPaneId={ws.id === activeWorkspaceId ? focusedPaneId : null}
-                onRatioChange={ws.id === activeWorkspaceId ? handleRatioChange : undefined}
-                onPaneFocus={handlePaneFocus}
-              />
-            </div>
-          ))}
+          {activeWorkspace && (
+            <SplitContainer
+              key={activeWorkspace.id}
+              node={zoomedPaneId ? (findLeaf(activeWorkspace.splitTree, zoomedPaneId) ?? activeWorkspace.splitTree) : activeWorkspace.splitTree}
+              workspaceId={activeWorkspace.id}
+              focusedPaneId={focusedPaneId}
+              onRatioChange={handleRatioChange}
+              onPaneFocus={handlePaneFocus}
+            />
+          )}
         </div>
 
         {/* Right: browser panel */}
-        {browserOpen && (
+        {activeWorkspace && activeBrowserOpen && (
           <>
             <div
               style={{
@@ -680,7 +708,7 @@ export default function App() {
               )}
               {/* Browser close button */}
               <button
-                onClick={() => setBrowserOpen(false)}
+                onClick={() => updateWorkspaceMetadata(activeWorkspace.id, { browserOpen: false })}
                 style={{
                   position: 'absolute', top: 6, right: 8, zIndex: 20,
                   background: 'rgba(0,0,0,0.5)', border: 'none', color: '#999',
@@ -691,23 +719,12 @@ export default function App() {
                 onMouseLeave={(e) => { (e.target as HTMLElement).style.color = '#999'; (e.target as HTMLElement).style.background = 'rgba(0,0,0,0.5)'; }}
                 title="Close browser panel"
               >×</button>
-              {/* Per-workspace browser — all stay mounted, only active visible */}
-              {workspaces.map((ws) => (
-                <div
-                  key={`browser-${ws.id}`}
-                  style={{
-                    position: 'absolute',
-                    inset: 0,
-                    display: ws.id === activeWorkspaceId ? 'block' : 'none',
-                  }}
-                >
-                  <BrowserPane
-                    surfaceId={`browser-${ws.id}`}
-                    initialUrl={ws.browserUrl}
-                    onUrlChange={(url) => { updateWorkspaceMetadata(ws.id, { browserUrl: url }); }}
-                  />
-                </div>
-              ))}
+              <BrowserPane
+                key={`browser-${activeWorkspace.id}`}
+                surfaceId={`browser-${activeWorkspace.id}`}
+                initialUrl={activeWorkspace.browserUrl}
+                onUrlChange={(url) => { updateWorkspaceMetadata(activeWorkspace.id, { browserUrl: url }); }}
+              />
             </div>
           </>
         )}

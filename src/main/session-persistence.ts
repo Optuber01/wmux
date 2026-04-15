@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
+import { WorkspaceId } from '../shared/types';
 
 const APPDATA_DIR = path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), 'wmux');
 const SESSIONS_DIR = path.join(APPDATA_DIR, 'sessions');
@@ -14,14 +15,18 @@ export interface SessionData {
   windows: Array<{
     bounds: { x: number; y: number; width: number; height: number };
     sidebarWidth: number;
-    activeWorkspaceId: string | null;
+    browserWidth?: number;
+    activeWorkspaceId: WorkspaceId | null;
     workspaces: Array<{
-      id: string;
+      id: WorkspaceId;
       title: string;
       customColor?: string;
       pinned: boolean;
       shell: string;
+      cwd?: string;
       splitTree: any; // SplitNode serialized
+      browserUrl?: string;
+      browserOpen?: boolean;
     }>;
   }>;
 }
@@ -104,7 +109,9 @@ export function loadNamedSession(name: string): import('../shared/types').SavedS
   try {
     const filePath = path.join(SAVED_DIR, sanitizeName(name) + '.json');
     if (!fs.existsSync(filePath)) return null;
-    return JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+    const session = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+    setLastSessionName(name);
+    return session;
   } catch { return null; }
 }
 
@@ -127,7 +134,13 @@ export function listNamedSessions(): Array<{ name: string; savedAt: number; work
 export function deleteNamedSession(name: string): boolean {
   try {
     const filePath = path.join(SAVED_DIR, sanitizeName(name) + '.json');
-    if (fs.existsSync(filePath)) { fs.unlinkSync(filePath); return true; }
+    if (fs.existsSync(filePath)) {
+      fs.unlinkSync(filePath);
+      if (getLastSessionName() === name) {
+        try { fs.unlinkSync(LAST_SESSION_FILE); } catch {}
+      }
+      return true;
+    }
     return false;
   } catch { return false; }
 }

@@ -57,9 +57,9 @@ contextBridge.exposeInMainWorld('wmux', {
     },
   },
   browser: {
-    navigate: (_surfaceId: string, url: string) => {
+    navigate: (surfaceId: string, url: string) => {
       // Dispatch a custom event that BrowserPane listens for
-      window.dispatchEvent(new CustomEvent('wmux:browser-navigate', { detail: { url } }));
+      window.dispatchEvent(new CustomEvent('wmux:browser-navigate', { detail: { surfaceId, url } }));
     },
   },
   agent: {
@@ -105,6 +105,8 @@ contextBridge.exposeInMainWorld('wmux', {
     load: (name: string) => ipcRenderer.invoke(IPC_CHANNELS.SESSION_LOAD_NAMED, name),
     list: () => ipcRenderer.invoke(IPC_CHANNELS.SESSION_LIST_NAMED),
     delete: (name: string) => ipcRenderer.invoke(IPC_CHANNELS.SESSION_DELETE_NAMED, name),
+    loadAuto: () => ipcRenderer.invoke(IPC_CHANNELS.SESSION_LOAD_AUTO),
+    getLast: () => ipcRenderer.invoke(IPC_CHANNELS.SESSION_GET_LAST),
     onAutoSaveRequest: (callback: () => void) => {
       const handler = () => callback();
       ipcRenderer.on('session:request', handler);
