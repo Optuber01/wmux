@@ -1,6 +1,8 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import { WorkspaceInfo, WorkspaceId } from '../../../shared/types';
 import WorkspaceRow from './WorkspaceRow';
+import FolderRow from './FolderRow';
+import ArchiveManager from './ArchiveManager';
 import SidebarResizeHandle from './SidebarResizeHandle';
 import WorkspaceContextMenu from './WorkspaceContextMenu';
 import SessionMenu from './SessionMenu';
@@ -56,6 +58,43 @@ export default function Sidebar({
   const [sessionMenuOpen, setSessionMenuOpen] = useState(false);
   const [saveInputOpen, setSaveInputOpen] = useState(false);
   const [saveInputValue, setSaveInputValue] = useState('');
+  const [archiveManagerOpen, setArchiveManagerOpen] = useState(false);
+
+  const {
+    folders,
+    archivedWorkspaces,
+    archivedFolders,
+    createFolder,
+    renameFolder,
+    toggleFolderExpanded,
+    moveWorkspaceToFolder,
+    archiveFolder,
+    restoreArchivedFolder,
+    restoreArchivedWorkspace,
+    deleteArchivedFolder,
+    deleteArchivedWorkspace,
+    setOrchestration,
+    clearOrchestration,
+  } = useStore();
+
+  const workspaceFolderMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const folder of folders) {
+      for (const workspaceId of folder.workspaceIds) {
+        map.set(workspaceId, folder.id);
+      }
+    }
+    return map;
+  }, [folders]);
+
+  const rootWorkspaces = useMemo(() => {
+    return workspaces.filter((workspace) => !workspaceFolderMap.has(workspace.id));
+  }, [workspaces, workspaceFolderMap]);
+
+  const confirmArchive = useCallback((label: string) => {
+    if (typeof window === 'undefined' || typeof window.confirm !== 'function') return true;
+    return window.confirm(`Archive ${label}?`);
+  }, []);
 
   useEffect(() => {
     let polling = false;
@@ -77,12 +116,7 @@ export default function Sidebar({
     return () => clearInterval(interval);
   }, []);
 
-  // ── Orchestration IPC subscription ──────────────────────────────────────
-  // Main process pushes wmux-orchestrator state.json updates; we mirror them
-  // in the Zustand store so OrchestrationPanel re-renders on each change.
   useEffect(() => {
-    const setOrchestration = useStore.getState().setOrchestration;
-    const clearOrchestration = useStore.getState().clearOrchestration;
     const api = (window as any).wmux?.orchestration;
     if (!api) return;
     const offUpdate = api.onUpdate?.((state: any) => {
@@ -95,13 +129,11 @@ export default function Sidebar({
       offUpdate?.();
       offClear?.();
     };
-  }, []);
+  }, [clearOrchestration, setOrchestration]);
 
-  // ── Resize ───────────────────────────────────────────────────────────────
   const handleResizeDelta = useCallback(
     (delta: number) => {
       const proposed = sidebarWidth + delta;
-      // Dragging below 80px auto-collapses
       if (proposed < 80) {
         onCollapse?.();
         return;
@@ -112,7 +144,6 @@ export default function Sidebar({
     [sidebarWidth, onWidthChange, onCollapse],
   );
 
-  // ── Drag-and-drop ────────────────────────────────────────────────────────
   const handleDragStart = useCallback((e: React.DragEvent, id: WorkspaceId) => {
     setDraggedId(id);
     e.dataTransfer.effectAllowed = 'move';
@@ -131,20 +162,21 @@ export default function Sidebar({
       e.preventDefault();
       if (!draggedId || draggedId === targetId) return;
 
-      const ids = workspaces.map((w) => w.id);
+      const ids = rootWorkspaces.map((workspace) => workspace.id);
       const fromIdx = ids.indexOf(draggedId);
       const toIdx = ids.indexOf(targetId);
       if (fromIdx === -1 || toIdx === -1) return;
 
-      const reordered = [...ids];
-      reordered.splice(fromIdx, 1);
-      reordered.splice(toIdx, 0, draggedId);
-      onReorder(reordered);
+      const reorderedRoot = [...ids];
+      reorderedRoot.splice(fromIdx, 1);
+      reorderedRoot.splice(toIdx, 0, draggedId);
+      const nestedIds = workspaces.filter((workspace) => workspaceFolderMap.has(workspace.id)).map((workspace) => workspace.id);
+      onReorder([...reorderedRoot, ...nestedIds]);
 
       setDraggedId(null);
       setDragOverId(null);
     },
-    [draggedId, workspaces, onReorder],
+    [draggedId, rootWorkspaces, workspaces, workspaceFolderMap, onReorder],
   );
 
   const handleDragEnd = useCallback(() => {
@@ -152,7 +184,6 @@ export default function Sidebar({
     setDragOverId(null);
   }, []);
 
-  // ── Context menu ─────────────────────────────────────────────────────────
   const handleContextMenu = useCallback((e: React.MouseEvent, id: WorkspaceId) => {
     e.preventDefault();
     setContextMenu({ x: e.clientX, y: e.clientY, workspaceId: id });
@@ -162,16 +193,14 @@ export default function Sidebar({
     setContextMenu(null);
   }, []);
 
-  // ── Pin/unpin from context menu ──────────────────────────────────────────
   const handlePin = useCallback(
     (id: WorkspaceId) => {
-      const ws = workspaces.find((w) => w.id === id);
-      if (ws) onUpdateMetadata(id, { pinned: !ws.pinned });
+      const workspace = workspaces.find((entry) => entry.id === id);
+      if (workspace) onUpdateMetadata(id, { pinned: !workspace.pinned });
     },
     [workspaces, onUpdateMetadata],
   );
 
-  // ── Color from context menu ──────────────────────────────────────────────
   const handleSetColor = useCallback(
     (id: WorkspaceId, color: string | null) => {
       onUpdateMetadata(id, { customColor: color ?? undefined });
@@ -179,43 +208,44 @@ export default function Sidebar({
     [onUpdateMetadata],
   );
 
-  // ── Move helpers ─────────────────────────────────────────────────────────
   const handleMoveUp = useCallback(
     (id: WorkspaceId) => {
-      const ids = workspaces.map((w) => w.id);
+      const ids = rootWorkspaces.map((workspace) => workspace.id);
       const idx = ids.indexOf(id);
       if (idx <= 0) return;
       const reordered = [...ids];
       [reordered[idx - 1], reordered[idx]] = [reordered[idx], reordered[idx - 1]];
-      onReorder(reordered);
+      const nestedIds = workspaces.filter((workspace) => workspaceFolderMap.has(workspace.id)).map((workspace) => workspace.id);
+      onReorder([...reordered, ...nestedIds]);
     },
-    [workspaces, onReorder],
+    [rootWorkspaces, workspaces, workspaceFolderMap, onReorder],
   );
 
   const handleMoveDown = useCallback(
     (id: WorkspaceId) => {
-      const ids = workspaces.map((w) => w.id);
+      const ids = rootWorkspaces.map((workspace) => workspace.id);
       const idx = ids.indexOf(id);
       if (idx === -1 || idx >= ids.length - 1) return;
       const reordered = [...ids];
       [reordered[idx], reordered[idx + 1]] = [reordered[idx + 1], reordered[idx]];
-      onReorder(reordered);
+      const nestedIds = workspaces.filter((workspace) => workspaceFolderMap.has(workspace.id)).map((workspace) => workspace.id);
+      onReorder([...reordered, ...nestedIds]);
     },
-    [workspaces, onReorder],
+    [rootWorkspaces, workspaces, workspaceFolderMap, onReorder],
   );
 
   const handleMoveToTop = useCallback(
     (id: WorkspaceId) => {
-      const ids = workspaces.map((w) => w.id);
+      const ids = rootWorkspaces.map((workspace) => workspace.id);
       const idx = ids.indexOf(id);
       if (idx <= 0) return;
-      const reordered = [id, ...ids.filter((i) => i !== id)];
-      onReorder(reordered);
+      const reordered = [id, ...ids.filter((entry) => entry !== id)];
+      const nestedIds = workspaces.filter((workspace) => workspaceFolderMap.has(workspace.id)).map((workspace) => workspace.id);
+      onReorder([...reordered, ...nestedIds]);
     },
-    [workspaces, onReorder],
+    [rootWorkspaces, workspaces, workspaceFolderMap, onReorder],
   );
 
-  // ── Mark as read/unread ──────────────────────────────────────────────────
   const handleMarkRead = useCallback(
     (id: WorkspaceId) => {
       onUpdateMetadata(id, { unreadCount: 0 });
@@ -225,27 +255,71 @@ export default function Sidebar({
 
   const handleMarkUnread = useCallback(
     (id: WorkspaceId) => {
-      const ws = workspaces.find((w) => w.id === id);
-      if (ws && ws.unreadCount === 0) {
+      const workspace = workspaces.find((entry) => entry.id === id);
+      if (workspace && workspace.unreadCount === 0) {
         onUpdateMetadata(id, { unreadCount: 1 });
       }
     },
     [workspaces, onUpdateMetadata],
   );
 
-  // ── Close other workspaces ───────────────────────────────────────────────
+  const handleArchiveWorkspace = useCallback((id: WorkspaceId) => {
+    const workspace = workspaces.find((entry) => entry.id === id);
+    if (!workspace) return;
+    if (!confirmArchive(`workspace "${workspace.title}"`)) return;
+    onClose(id);
+  }, [confirmArchive, onClose, workspaces]);
+
   const handleCloseOthers = useCallback(
     (id: WorkspaceId) => {
+      const keepWorkspace = workspaces.find((entry) => entry.id === id);
+      if (!keepWorkspace) return;
+      if (!confirmArchive(`all other workspaces except "${keepWorkspace.title}"`)) return;
       workspaces
-        .filter((w) => w.id !== id)
-        .forEach((w) => onClose(w.id));
+        .filter((workspace) => workspace.id !== id)
+        .forEach((workspace) => onClose(workspace.id));
     },
-    [workspaces, onClose],
+    [confirmArchive, workspaces, onClose],
   );
+
+  const handleCreateFolder = useCallback(() => {
+    const value = typeof window === 'undefined' || typeof window.prompt !== 'function'
+      ? 'Temporary'
+      : window.prompt('Folder name', 'Temporary');
+    if (!value?.trim()) return;
+    createFolder(value.trim());
+  }, [createFolder]);
+
+  const handleArchiveFolder = useCallback((folderId: string) => {
+    const folder = folders.find((entry) => entry.id === folderId);
+    if (!folder) return;
+    if (!confirmArchive(`folder "${folder.title}" and its workspaces`)) return;
+    archiveFolder(folder.id);
+  }, [archiveFolder, confirmArchive, folders]);
+
+  const renderWorkspace = useCallback((workspace: WorkspaceInfo, draggable = false) => (
+    <WorkspaceRow
+      key={workspace.id}
+      workspace={workspace}
+      isActive={workspace.id === activeWorkspaceId}
+      onSelect={() => onSelect(workspace.id)}
+      onClose={() => handleArchiveWorkspace(workspace.id)}
+      onRename={(newTitle) => onRename(workspace.id, newTitle)}
+      onContextMenu={(e) => handleContextMenu(e, workspace.id)}
+      draggable={draggable}
+      onDragStart={draggable ? (e) => handleDragStart(e, workspace.id) : undefined}
+      onDragOver={draggable ? (e) => handleDragOver(e, workspace.id) : undefined}
+      onDrop={draggable ? (e) => handleDrop(e, workspace.id) : undefined}
+      onDragEnd={draggable ? handleDragEnd : undefined}
+      isDragOver={dragOverId === workspace.id}
+      agentCount={agentCounts[workspace.id] || 0}
+      hookActivity={hookActivity?.[workspace.id]}
+      claudeActivity={claudeActivity}
+    />
+  ), [activeWorkspaceId, agentCounts, claudeActivity, dragOverId, handleArchiveWorkspace, handleContextMenu, handleDragEnd, handleDragOver, handleDragStart, handleDrop, hookActivity, onRename, onSelect]);
 
   return (
     <div className="sidebar" style={{ width: sidebarWidth }}>
-      {/* Spacer for titlebar area + collapse button */}
       <div className="sidebar__header">
         {onCollapse && (
           <button
@@ -263,26 +337,29 @@ export default function Sidebar({
       <OrchestrationPanel />
 
       <div className="sidebar__list">
-        {workspaces.map((ws) => (
-          <WorkspaceRow
-            key={ws.id}
-            workspace={ws}
-            isActive={ws.id === activeWorkspaceId}
-            onSelect={() => onSelect(ws.id)}
-            onClose={() => onClose(ws.id)}
-            onRename={(newTitle) => onRename(ws.id, newTitle)}
-            onContextMenu={(e) => handleContextMenu(e, ws.id)}
-            draggable
-            onDragStart={(e) => handleDragStart(e, ws.id)}
-            onDragOver={(e) => handleDragOver(e, ws.id)}
-            onDrop={(e) => handleDrop(e, ws.id)}
-            onDragEnd={handleDragEnd}
-            isDragOver={dragOverId === ws.id}
-            agentCount={agentCounts[ws.id] || 0}
-            hookActivity={hookActivity?.[ws.id]}
-            claudeActivity={claudeActivity}
-          />
-        ))}
+        {folders.map((folder) => {
+          const folderWorkspaces = folder.workspaceIds
+            .map((id) => workspaces.find((workspace) => workspace.id === id))
+            .filter((workspace): workspace is WorkspaceInfo => !!workspace);
+
+          return (
+            <FolderRow
+              key={folder.id}
+              folder={{ ...folder, workspaceIds: folderWorkspaces.map((workspace) => workspace.id) }}
+              onToggle={() => toggleFolderExpanded(folder.id)}
+              onRename={(title) => renameFolder(folder.id, title)}
+              onArchive={() => handleArchiveFolder(folder.id)}
+            >
+              {folderWorkspaces.map((workspace) => renderWorkspace(workspace, false))}
+            </FolderRow>
+          );
+        })}
+
+        {rootWorkspaces.length > 0 && folders.length > 0 && (
+          <div className="sidebar__section-label">Ungrouped</div>
+        )}
+
+        {rootWorkspaces.map((workspace) => renderWorkspace(workspace, true))}
       </div>
 
       <div className="sidebar__footer">
@@ -305,6 +382,12 @@ export default function Sidebar({
           />
         ) : (
           <>
+            <button className="sidebar__footer-btn" onClick={() => setArchiveManagerOpen(true)} title="Open archive manager">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M1.5 3A1.5 1.5 0 0 1 3 1.5h10A1.5 1.5 0 0 1 14.5 3v2A1.5 1.5 0 0 1 13 6.5v6A1.5 1.5 0 0 1 11.5 14h-7A1.5 1.5 0 0 1 3 12.5v-6A1.5 1.5 0 0 1 1.5 5V3zm1.5-.5a.5.5 0 0 0-.5.5v2c0 .276.224.5.5.5h10a.5.5 0 0 0 .5-.5V3a.5.5 0 0 0-.5-.5H3zm1 4v6a.5.5 0 0 0 .5.5h7a.5.5 0 0 0 .5-.5v-6H4zm2 1h4v1H6v-1z"/></svg>
+            </button>
+            <button className="sidebar__footer-btn" onClick={handleCreateFolder} title="New folder">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M1 3.5A1.5 1.5 0 0 1 2.5 2h2.764c.958 0 1.76.56 2.311 1.184C7.985 3.648 8.48 4 9 4h4.5A1.5 1.5 0 0 1 15 5.5v1h-1v-1a.5.5 0 0 0-.5-.5H9c-.964 0-1.71-.572-2.331-1.184C6.268 3.394 5.762 3 5.264 3H2.5a.5.5 0 0 0-.5.5v9a.5.5 0 0 0 .5.5H8v1H2.5A1.5 1.5 0 0 1 1 12.5v-9zm11.5 4a.5.5 0 0 1 .5.5V10h2a.5.5 0 0 1 0 1h-2v2a.5.5 0 0 1-1 0v-2h-2a.5.5 0 0 1 0-1h2V8a.5.5 0 0 1 .5-.5z"/></svg>
+            </button>
             <button className="sidebar__footer-btn" onClick={() => setSaveInputOpen(true)} title="Save session">
               <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M2 1a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V4.414A1 1 0 0 0 14.707 4L12 1.293A1 1 0 0 0 11.586 1H2zm0 1h1v3.5a.5.5 0 0 0 .5.5h7a.5.5 0 0 0 .5-.5V2h.586L14 4.414V14H2V2zm3 0v3h5V2H5zm3 7a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg>
             </button>
@@ -324,6 +407,25 @@ export default function Sidebar({
         )}
       </div>
 
+      <ArchiveManager
+        open={archiveManagerOpen}
+        archivedFolders={archivedFolders}
+        archivedWorkspaces={archivedWorkspaces}
+        onClose={() => setArchiveManagerOpen(false)}
+        onRestoreFolder={(id) => restoreArchivedFolder(id as any)}
+        onRestoreWorkspace={(id) => restoreArchivedWorkspace(id as any)}
+        onDeleteFolder={(id) => {
+          if (typeof window === 'undefined' || typeof window.confirm !== 'function' || window.confirm('Delete this archived folder permanently?')) {
+            deleteArchivedFolder(id as any);
+          }
+        }}
+        onDeleteWorkspace={(id) => {
+          if (typeof window === 'undefined' || typeof window.confirm !== 'function' || window.confirm('Delete this archived workspace permanently?')) {
+            deleteArchivedWorkspace(id as any);
+          }
+        }}
+      />
+
       <SidebarResizeHandle onWidthChange={handleResizeDelta} />
 
       {contextMenu && (
@@ -331,7 +433,7 @@ export default function Sidebar({
           x={contextMenu.x}
           y={contextMenu.y}
           workspaceId={contextMenu.workspaceId}
-          workspace={workspaces.find((w) => w.id === contextMenu.workspaceId)!}
+          workspace={workspaces.find((workspace) => workspace.id === contextMenu.workspaceId)!}
           onClose={closeContextMenu}
           onPin={handlePin}
           onRename={onRename}
@@ -339,10 +441,13 @@ export default function Sidebar({
           onMoveUp={handleMoveUp}
           onMoveDown={handleMoveDown}
           onMoveToTop={handleMoveToTop}
-          onCloseWorkspace={(id) => { onClose(id); closeContextMenu(); }}
+          onCloseWorkspace={(id) => { handleArchiveWorkspace(id); closeContextMenu(); }}
           onCloseOthers={(id) => { handleCloseOthers(id); closeContextMenu(); }}
           onMarkRead={handleMarkRead}
           onMarkUnread={handleMarkUnread}
+          folders={folders}
+          currentFolderId={workspaceFolderMap.get(contextMenu.workspaceId) as any}
+          onMoveToFolder={(workspaceId, folderId) => moveWorkspaceToFolder(workspaceId, folderId)}
         />
       )}
     </div>

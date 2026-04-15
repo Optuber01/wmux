@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import ReactDOM from 'react-dom';
-import { WorkspaceInfo, WorkspaceId } from '../../../shared/types';
+import { WorkspaceInfo, WorkspaceId, WorkspaceFolder, FolderId } from '../../../shared/types';
 
 interface WorkspaceContextMenuProps {
   x: number;
@@ -18,6 +18,9 @@ interface WorkspaceContextMenuProps {
   onCloseOthers: (id: WorkspaceId) => void;
   onMarkRead: (id: WorkspaceId) => void;
   onMarkUnread: (id: WorkspaceId) => void;
+  folders: WorkspaceFolder[];
+  currentFolderId?: FolderId;
+  onMoveToFolder: (workspaceId: WorkspaceId, folderId: FolderId | null) => void;
 }
 
 const COLOR_PRESETS: Array<{ label: string; value: string }> = [
@@ -55,11 +58,15 @@ export default function WorkspaceContextMenu({
   onCloseOthers,
   onMarkRead,
   onMarkUnread,
+  folders,
+  currentFolderId,
+  onMoveToFolder,
 }: WorkspaceContextMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
   const [renaming, setRenaming] = useState(false);
   const [renameValue, setRenameValue] = useState(workspace.title);
   const [showColorSubmenu, setShowColorSubmenu] = useState(false);
+  const [showFolderSubmenu, setShowFolderSubmenu] = useState(false);
   const renameInputRef = useRef<HTMLInputElement>(null);
 
   // Close on outside click or Escape
@@ -193,6 +200,41 @@ export default function WorkspaceContextMenu({
 
       <div className="ctx-menu__separator" />
 
+      <div
+        className="ctx-menu__item ctx-menu__item--has-sub"
+        onMouseEnter={() => setShowFolderSubmenu(true)}
+        onMouseLeave={() => setShowFolderSubmenu(false)}
+        role="menuitem"
+        aria-haspopup="true"
+      >
+        Move to Folder ▶
+        {showFolderSubmenu && (
+          <div className="ctx-menu__submenu">
+            <div
+              className="ctx-menu__color-item--clear"
+              onClick={() => { onMoveToFolder(workspaceId, null); onClose(); }}
+              role="menuitem"
+            >
+              {currentFolderId ? 'Move to top level' : 'Already at top level'}
+            </div>
+            {folders.length === 0 ? (
+              <div className="ctx-menu__color-item--clear">No folders yet</div>
+            ) : folders.map((folder) => (
+              <div
+                key={folder.id}
+                className="ctx-menu__color-item--clear"
+                onClick={() => { onMoveToFolder(workspaceId, folder.id); onClose(); }}
+                role="menuitem"
+              >
+                {folder.id === currentFolderId ? '✓ ' : ''}{folder.title}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="ctx-menu__separator" />
+
       {/* Move */}
       {item('Move Up', () => onMoveUp(workspaceId))}
       {item('Move Down', () => onMoveDown(workspaceId))}
@@ -201,8 +243,8 @@ export default function WorkspaceContextMenu({
       <div className="ctx-menu__separator" />
 
       {/* Close */}
-      {item('Close Workspace', () => onCloseWorkspace(workspaceId), true)}
-      {item('Close Other Workspaces', () => onCloseOthers(workspaceId), true)}
+      {item('Archive Workspace', () => onCloseWorkspace(workspaceId), true)}
+      {item('Archive Other Workspaces', () => onCloseOthers(workspaceId), true)}
 
       <div className="ctx-menu__separator" />
 

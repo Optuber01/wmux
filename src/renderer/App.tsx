@@ -157,9 +157,14 @@ export default function App() {
     workspaceConfigs: Array<Partial<WorkspaceInfo>>,
     desiredActiveWorkspaceId?: WorkspaceId | null,
     ui?: { sidebarWidth?: number; browserWidth?: number },
+    extras?: {
+      folders?: any[];
+      archivedWorkspaces?: any[];
+      archivedFolders?: any[];
+    },
   ) => {
     const { replaceAllWorkspaces } = useStore.getState();
-    replaceAllWorkspaces(workspaceConfigs, desiredActiveWorkspaceId ?? null);
+    replaceAllWorkspaces(workspaceConfigs, desiredActiveWorkspaceId ?? null, extras);
     if (typeof ui?.sidebarWidth === 'number') setSidebarWidth(ui.sidebarWidth);
     if (typeof ui?.browserWidth === 'number') setBrowserWidth(ui.browserWidth);
   }, []);
@@ -187,6 +192,10 @@ export default function App() {
             restoreWorkspaceSnapshot(autoWindow.workspaces, autoWindow.activeWorkspaceId, {
               sidebarWidth: autoWindow.sidebarWidth,
               browserWidth: autoWindow.browserWidth,
+            }, {
+              folders: autoWindow.folders,
+              archivedWorkspaces: autoWindow.archivedWorkspaces,
+              archivedFolders: autoWindow.archivedFolders,
             });
             return;
           }
@@ -343,30 +352,8 @@ export default function App() {
                 runningStartTimes.current[ws.id] = Date.now();
               }
 
-              // Only notify for commands that ran longer than 5 seconds
               if (prevState === 'running' && (newState === 'idle' || newState === 'interrupted')) {
-                const startTime = runningStartTimes.current[ws.id];
-                const elapsed = startTime ? (Date.now() - startTime) / 1000 : 0;
                 delete runningStartTimes.current[ws.id];
-
-                if (elapsed >= 5) {
-                  const duration = elapsed >= 60
-                    ? `${Math.floor(elapsed / 60)}m${Math.round(elapsed % 60)}s`
-                    : `${Math.round(elapsed)}s`;
-                  const msg = newState === 'interrupted'
-                    ? `Interrupted in ${ws.title} (${duration})`
-                    : `Finished in ${ws.title} (${duration})`;
-                  addNotification({
-                    surfaceId: cmd.surfaceId as SurfaceId,
-                    workspaceId: ws.id,
-                    text: msg,
-                  });
-                  window.wmux?.notification?.fire({
-                    surfaceId: cmd.surfaceId,
-                    text: msg,
-                    title: 'wmux',
-                  });
-                }
               }
               break;
             }
@@ -457,6 +444,9 @@ export default function App() {
             browserUrl: ws.browserUrl,
             browserOpen: ws.browserOpen,
           })),
+          folders: state.folders,
+          archivedWorkspaces: state.archivedWorkspaces,
+          archivedFolders: state.archivedFolders,
         }],
       };
       window.wmux.session.pushAutoSave(data);
@@ -540,6 +530,9 @@ export default function App() {
         browserUrl: ws.browserUrl,
         browserOpen: ws.browserOpen,
       })),
+      folders: state.folders,
+      archivedWorkspaces: state.archivedWorkspaces,
+      archivedFolders: state.archivedFolders,
       sidebarWidth,
       browserWidth,
     };
@@ -553,6 +546,10 @@ export default function App() {
     restoreWorkspaceSnapshot(session.workspaces, session.activeWorkspaceId, {
       sidebarWidth: session.sidebarWidth,
       browserWidth: session.browserWidth,
+    }, {
+      folders: session.folders,
+      archivedWorkspaces: session.archivedWorkspaces,
+      archivedFolders: session.archivedFolders,
     });
   }, [restoreWorkspaceSnapshot]);
 

@@ -8,6 +8,16 @@ function getAllSurfaceIds(tree: SplitNode): string[] {
   return [...getAllSurfaceIds(tree.children[0]), ...getAllSurfaceIds(tree.children[1])];
 }
 
+function getAllSurfaceRefs(tree: SplitNode): Array<{ id: string; type: string; lastCommand?: string; shellState?: string }> {
+  if (tree.type === 'leaf') return tree.surfaces;
+  return [...getAllSurfaceRefs(tree.children[0]), ...getAllSurfaceRefs(tree.children[1])];
+}
+
+function isPiCommand(command?: string): boolean {
+  const trimmed = command?.trim().toLowerCase() || '';
+  return trimmed.startsWith('pi ') || trimmed === 'pi' || trimmed.startsWith('pi.exe ') || trimmed.startsWith('pi.cmd ');
+}
+
 /** Human-readable label for a tool name */
 function getToolLabel(tool: string): string {
   switch (tool) {
@@ -132,26 +142,35 @@ export default function WorkspaceRow({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wsActivity, hookActivity, tick]);
 
-  // ── Detect "Claude was active but stopped" (shell still says running) ──
+  const hasRunningPiSession = useMemo(() => {
+    return getAllSurfaceRefs(workspace.splitTree).some((surface) => {
+      return surface.type === 'terminal'
+        && surface.shellState === 'running'
+        && isPiCommand(surface.lastCommand);
+    });
+  }, [workspace.splitTree]);
+
+  // ── Detect "Claude/pi was active but stopped" (shell still says running) ──
   const claudeIsIdle = useMemo(() => {
     if (workspace.shellState !== 'running') return false;
-    if (!hookActivity) return false;
     const now = Date.now();
-    return now - hookActivity.lastSeen >= ACTIVITY_TTL;
+    if (hookActivity && now - hookActivity.lastSeen >= ACTIVITY_TTL) return true;
+    if (hasRunningPiSession && !currentToolLabel && !isClaudeActive) return true;
+    return false;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [workspace.shellState, hookActivity, tick]);
+  }, [workspace.shellState, hookActivity, hasRunningPiSession, currentToolLabel, isClaudeActive, tick]);
 
   // ── Status text: tool activity > shell state > default ──
   const statusText = useMemo(() => {
     // Priority 1: Claude is actively using a tool
     if (currentToolLabel) return currentToolLabel;
 
-    // Priority 2: Claude was working but stopped → idle, not "Running"
+    // Priority 2: Claude/pi was working but stopped → idle, not "Running"
     if (claudeIsIdle) return 'Idle';
 
     // Priority 3: Shell state from shell integration
     const state = workspace.shellState;
-    if (state === 'running') return 'Running';
+    if (state === 'running') return hasRunningPiSession ? 'Pi open' : 'Running';
     if (state === 'interrupted') return 'Interrupted';
     if (state === 'idle') {
       return workspace.notificationText
@@ -164,18 +183,18 @@ export default function WorkspaceRow({
 
     // Priority 5: Default — always show something
     return 'Idle';
-  }, [currentToolLabel, claudeIsIdle, workspace.shellState, workspace.notificationText]);
+  }, [currentToolLabel, claudeIsIdle, hasRunningPiSession, workspace.shellState, workspace.notificationText]);
 
   // ── Status color class ──
   const statusClass = useMemo(() => {
     if (currentToolLabel) return 'workspace-row__status--working';
     if (claudeIsIdle) return 'workspace-row__status--idle';
     const state = workspace.shellState;
-    if (state === 'running') return 'workspace-row__status--running';
+    if (state === 'running') return hasRunningPiSession ? 'workspace-row__status--idle' : 'workspace-row__status--running';
     if (state === 'interrupted') return 'workspace-row__status--interrupted';
     if (state === 'idle') return 'workspace-row__status--done';
     return 'workspace-row__status--idle';
-  }, [currentToolLabel, claudeIsIdle, workspace.shellState]);
+  }, [currentToolLabel, claudeIsIdle, hasRunningPiSession, workspace.shellState]);
 
   // ── Context line: "branch* · ~/path/to/dir" ──
   const contextLine = useMemo(() => {
@@ -197,11 +216,11 @@ export default function WorkspaceRow({
   const stateDotClass = useMemo(() => {
     if (isClaudeActive) return 'workspace-row__state-dot--running';
     if (claudeIsIdle) return 'workspace-row__state-dot--idle';
-    if (workspace.shellState === 'running') return 'workspace-row__state-dot--running';
+    if (workspace.shellState === 'running') return hasRunningPiSession ? 'workspace-row__state-dot--idle' : 'workspace-row__state-dot--running';
     if (workspace.shellState === 'interrupted') return 'workspace-row__state-dot--interrupted';
     if (workspace.shellState === 'idle') return 'workspace-row__state-dot--idle';
     return '';
-  }, [isClaudeActive, claudeIsIdle, workspace.shellState]);
+  }, [isClaudeActive, claudeIsIdle, hasRunningPiSession, workspace.shellState]);
 
   return (
     <div
@@ -275,7 +294,7 @@ export default function WorkspaceRow({
             e.stopPropagation();
             onClose();
           }}
-          title="Close workspace"
+          title="Archive workspace"
         >
           &#x2715;
         </button>

@@ -47,6 +47,25 @@ function getWorkspaceForSurface(surfaceId?: string) {
   return workspaces.find((ws) => treeHasSurface(ws.splitTree, surfaceId)) ?? null;
 }
 
+function findSurfaceLocation(node: SplitNode, surfaceId: string): { paneId: string } | null {
+  if (node.type === 'leaf') {
+    return node.surfaces.some((surface) => surface.id === surfaceId)
+      ? { paneId: node.paneId }
+      : null;
+  }
+  return findSurfaceLocation(node.children[0], surfaceId) || findSurfaceLocation(node.children[1], surfaceId);
+}
+
+function setResolvedShellForSurface(surfaceId: string | undefined, resolvedShell: string): void {
+  if (!surfaceId || !resolvedShell) return;
+  const state = useStore.getState();
+  const workspace = getWorkspaceForSurface(surfaceId);
+  if (!workspace) return;
+  const location = findSurfaceLocation(workspace.splitTree, surfaceId);
+  if (!location) return;
+  state.updateSurface(workspace.id, location.paneId as any, surfaceId as any, { shell: resolvedShell });
+}
+
 function openLinkForSurface(uri: string, surfaceId?: string, openExternal = false): void {
   const state = useStore.getState();
   const workspace = getWorkspaceForSurface(surfaceId);
@@ -279,6 +298,9 @@ export function useTerminal({ surfaceId, shell, cwd, visible = true, focused = f
       }
     };
 
+    const workspace = getWorkspaceForSurface(surfaceId);
+    const workspaceId = workspace?.id;
+
     // If surfaceId is given AND a PTY already exists for it (agent spawn or re-mount), attach to it
     if (surfaceId && window.wmux.pty.has) {
       window.wmux.pty.has(surfaceId).then((exists: boolean) => {
@@ -291,9 +313,13 @@ export function useTerminal({ surfaceId, shell, cwd, visible = true, focused = f
             cwd: cwd ?? '',
             env: {},
             surfaceId,
-            restoreCommand: getRestorableCommand(restoreCommand, { surfaceId, shell }),
+            workspaceId,
+            restoreCommand: getRestorableCommand(restoreCommand, { surfaceId, workspaceId, shell }),
           })
-            .then(attachToPty)
+            .then((created: { id: string; shell: string }) => {
+              setResolvedShellForSurface(surfaceId, created.shell);
+              attachToPty(created.id);
+            })
             .catch((err: unknown) => terminal.writeln(`\r\n\x1b[31m[failed to create PTY: ${err}]\x1b[0m`));
         }
       });
@@ -303,9 +329,13 @@ export function useTerminal({ surfaceId, shell, cwd, visible = true, focused = f
         shell: shell || '',
         cwd: cwd ?? '',
         env: {},
-        restoreCommand: getRestorableCommand(restoreCommand, { surfaceId, shell }),
+        workspaceId,
+        restoreCommand: getRestorableCommand(restoreCommand, { surfaceId, workspaceId, shell }),
       })
-        .then(attachToPty)
+        .then((created: { id: string; shell: string }) => {
+          setResolvedShellForSurface(surfaceId, created.shell);
+          attachToPty(created.id);
+        })
         .catch((err: unknown) => terminal.writeln(`\r\n\x1b[31m[failed to create PTY: ${err}]\x1b[0m`));
     }
 

@@ -183,7 +183,13 @@ export function useKeyboardShortcuts(
         }
 
         case 'closeWorkspace': {
-          if (activeWorkspaceId) closeWorkspace(activeWorkspaceId);
+          if (activeWorkspaceId) {
+            const targetWorkspace = workspaces.find((workspace) => workspace.id === activeWorkspaceId);
+            const confirmed = typeof window === 'undefined' || typeof window.confirm !== 'function'
+              ? true
+              : window.confirm(`Archive workspace "${targetWorkspace?.title || 'this workspace'}"?`);
+            if (confirmed) closeWorkspace(activeWorkspaceId);
+          }
           break;
         }
 

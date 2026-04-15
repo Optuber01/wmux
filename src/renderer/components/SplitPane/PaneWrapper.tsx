@@ -307,6 +307,7 @@ export default function PaneWrapper({ leaf, workspaceId, isFocused }: PaneWrappe
       <SurfaceTabBar
         workspaceId={workspaceId}
         paneId={paneId}
+        workspaceShell={workspace?.shell}
         surfaces={surfaces}
         activeSurfaceIndex={activeSurfaceIndex}
         onSelect={handleSelectSurface}

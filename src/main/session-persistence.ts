@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
-import { WorkspaceId } from '../shared/types';
+import { WorkspaceId, WorkspaceFolder, ArchivedWorkspace, ArchivedFolder } from '../shared/types';
 
 const APPDATA_DIR = path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), 'wmux');
 const SESSIONS_DIR = path.join(APPDATA_DIR, 'sessions');
@@ -28,6 +28,9 @@ export interface SessionData {
       browserUrl?: string;
       browserOpen?: boolean;
     }>;
+    folders?: WorkspaceFolder[];
+    archivedWorkspaces?: ArchivedWorkspace[];
+    archivedFolders?: ArchivedFolder[];
   }>;
 }
 

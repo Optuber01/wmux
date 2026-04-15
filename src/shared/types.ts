@@ -1,5 +1,7 @@
 // ID types
 export type WorkspaceId = `ws-${string}`;
+export type FolderId = `folder-${string}`;
+export type ArchivedItemId = `arch-${string}`;
 export type PaneId = `pane-${string}`;
 export type SurfaceId = `surf-${string}`;
 export type WindowId = `win-${string}`;
@@ -40,6 +42,28 @@ export interface WorkspaceInfo {
   shellState?: 'idle' | 'running' | 'interrupted';
   browserUrl?: string;
   browserOpen?: boolean;
+}
+
+export interface WorkspaceFolder {
+  id: FolderId;
+  title: string;
+  expanded: boolean;
+  workspaceIds: WorkspaceId[];
+}
+
+export interface ArchivedWorkspace {
+  id: ArchivedItemId;
+  archivedAt: number;
+  workspace: WorkspaceInfo;
+  sourceFolderId?: FolderId;
+  sourceFolderTitle?: string;
+}
+
+export interface ArchivedFolder {
+  id: ArchivedItemId;
+  archivedAt: number;
+  folder: WorkspaceFolder;
+  workspaces: WorkspaceInfo[];
 }
 
 // Surface
@@ -168,6 +192,9 @@ export interface SavedSession {
     browserUrl?: string;
     browserOpen?: boolean;
   }>;
+  folders?: WorkspaceFolder[];
+  archivedWorkspaces?: ArchivedWorkspace[];
+  archivedFolders?: ArchivedFolder[];
   sidebarWidth: number;
   browserWidth?: number;
 }

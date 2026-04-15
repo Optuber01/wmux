@@ -100,6 +100,8 @@ export interface CreateOptions {
   /** When provided, use this as the PTY key instead of generating a new one.
    *  This keeps Surface IDs and PTY IDs in sync for reliable re-attachment. */
   surfaceId?: SurfaceId;
+  /** Optional stable workspace identifier for tool/session isolation. */
+  workspaceId?: string;
   /** Optional command to relaunch automatically when restoring a dead PTY after app restart. */
   restoreCommand?: string;
 }
@@ -107,7 +109,7 @@ export interface CreateOptions {
 export class PtyManager {
   private ptys = new Map<SurfaceId, PtyEntry>();
 
-  create(options: CreateOptions): SurfaceId {
+  create(options: CreateOptions): { id: SurfaceId; shell: string } {
     const id: SurfaceId = options.surfaceId ?? `surf-${uuidv4()}` as SurfaceId;
 
     const shell = resolveShell(options.shell);
@@ -123,6 +125,7 @@ export class PtyManager {
       ...options.env,
       WMUX: '1',
       WMUX_SURFACE_ID: id,
+      WMUX_WORKSPACE_ID: options.workspaceId || '',
       WMUX_PIPE: '\\\\.\\pipe\\wmux',
       WMUX_CLI: cliPath,
     };
@@ -190,7 +193,7 @@ export class PtyManager {
     });
 
     this.ptys.set(id, entry);
-    return id;
+    return { id, shell };
   }
 
   write(id: SurfaceId, data: string): void {
